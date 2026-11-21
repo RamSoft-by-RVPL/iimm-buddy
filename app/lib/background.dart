@@ -9,6 +9,7 @@ import 'package:workmanager/workmanager.dart';
 import 'acal.dart';
 import 'backend.dart';
 import 'changes.dart';
+import 'demo.dart';
 import 'exams.dart';
 import 'free.dart';
 import 'log.dart';
@@ -125,6 +126,7 @@ Future<void> _signedOutInBackground(SharedPreferences prefs) async {
 /// One background pass: attendance, then Moodle. Each part fails quietly.
 Future<void> runChecks(SharedPreferences prefs, {bool onWifi = false}) async {
   final store = Store(prefs);
+  demoMode = isDemo(prefs);
   await prefs.setString('bg_last', DateTime.now().toIso8601String());
   // Never signed in on this phone (or signed out): there is nothing to
   // check, and trying only wears the battery and fills the log.

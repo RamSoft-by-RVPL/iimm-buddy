@@ -9,6 +9,7 @@ import 'attendance_ui.dart';
 import 'backend.dart';
 import 'crony_ui.dart';
 import 'background.dart';
+import 'demo.dart';
 import 'exams_ui.dart';
 import 'free.dart';
 import 'free_ui.dart';
@@ -50,6 +51,7 @@ Future<void> main() async {
   teacherDirectory = decodeTeachers(store.prefs.getString('faculty'));
   applyLooks(store.prefs);
   unawaited(phoneColors().then((c) => savePhoneColors(store.prefs, c)));
+  demoMode = isDemo(store.prefs);
   final session = Session();
   try {
     await initNotifications();
@@ -449,11 +451,18 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     cheerStreak(context, hit, streak);
   }
 
+  Future<void> _startDemo() async {
+    await startDemo(store.prefs);
+    logEvent(store.prefs, 'demo');
+    session.enterDemo();
+  }
+
   Future<void> signOut() async {
     // Friends must not keep seeing a timetable from a signed-out phone.
     if (myCode(store.prefs) != null) {
       await stopSharing(store.prefs).catchError((_) {});
     }
+    await stopDemo(store.prefs);
     await store.clear();
     await moodle.clear();
     await removeCalendar().catchError((_) {});
@@ -482,7 +491,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       });
     }
     if (session.state == SessionState.needsLogin) {
-      return LoginScreen(session: session, prefs: store.prefs);
+      return LoginScreen(
+          session: session, prefs: store.prefs, onDemo: _startDemo);
     }
     final s = snap;
     final notice = currentNotice(store.prefs, DateTime.now());
@@ -501,6 +511,12 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
                 : const LoadingNote('Getting your attendance...'),
           )
         : Column(children: [
+            if (demoMode)
+              const Strip(
+                icon: Icons.visibility_outlined,
+                text: 'Demo with a sample student. Sign out in Settings to '
+                    'use your own account.',
+              ),
             if (update != null)
               Strip(
                 icon: Icons.system_update_outlined,
@@ -781,8 +797,13 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 }
 
 class LoginScreen extends StatelessWidget {
-  const LoginScreen({super.key, required this.session, required this.prefs});
+  const LoginScreen(
+      {super.key,
+      required this.session,
+      required this.prefs,
+      required this.onDemo});
   final Session session;
+  final VoidCallback onDemo;
   final SharedPreferences prefs;
 
   void _help(BuildContext context) {
@@ -905,11 +926,18 @@ class LoginScreen extends StatelessWidget {
           top: false,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: TextButton.icon(
-              onPressed: () => _help(context),
-              icon: const Icon(Icons.help_outline),
-              label: const Text('Trouble signing in?'),
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextButton.icon(
+                onPressed: () => _help(context),
+                icon: const Icon(Icons.help_outline),
+                label: const Text('Trouble signing in?'),
+              ),
+              TextButton.icon(
+                onPressed: onDemo,
+                icon: const Icon(Icons.visibility_outlined),
+                label: const Text('No IIM Mumbai account? Try the demo'),
+              ),
+            ]),
           ),
         ),
       ]),
