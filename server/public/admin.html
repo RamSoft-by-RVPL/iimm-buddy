@@ -143,6 +143,11 @@
   details[open] > summary::before { transform: rotate(45deg); }
   details > summary .sp { flex: 1; }
   details .tbl { border-width: 2px 0 0; border-radius: 0 0 14px 14px; }
+  .mngrid table { min-width: 900px; table-layout: fixed; }
+  .mngrid th:first-child { width: 118px; }
+  .mngrid td { padding: 6px; border-bottom: 1px solid var(--line); }
+  .mngrid td:first-child { padding: 12px 10px; }
+  .mngrid textarea { width: 100%; resize: none; overflow: hidden; font-size: 13px; line-height: 1.45; padding: 7px 8px; border-width: 1.5px; border-radius: 10px; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 22px; margin: 0; }
   dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; }
 
@@ -321,7 +326,7 @@
     </section>
 
     <section data-view="uploads" hidden>
-      <div class="head"><h1>Files from secretaries</h1><p>Menus a mess secretary sent from the app, newest first. Open one and give it to Claude to publish, then mark it done.</p></div>
+      <div class="head"><h1>Files from secretaries</h1><p>Menus a mess secretary sent from the app, newest first. Read a PDF straight into the mess menu, or open a photo and type the changes there, then mark it done.</p></div>
       <div id="upList"></div>
     </section>
 
@@ -366,8 +371,16 @@
     </section>
 
     <section data-view="menu" hidden>
-      <div class="head"><h1>Mess menu</h1><p>The week's menu shown in the app, for everyone. To publish one, give the mess's menu file to Claude: it reads the file and sends the menu here.</p></div>
-      <div id="mnNow"></div>
+      <div class="head"><h1>Mess menu</h1><p>The week's menu shown in the app, for everyone. Read the mess's PDF, or start from last week's menu and change what is different. You see the whole week first; nothing reaches the students until you press Publish.</p></div>
+      <div class="stack" style="grid-template-columns: minmax(0, 1fr)">
+        <div class="card">
+          <h2>Publish a week</h2>
+          <div class="row"><input id="mnFile" type="file" accept=".pdf,application/pdf" class="grow"><button id="mnRead" type="button" class="go">Read PDF</button><button id="mnCopy" type="button">Start from last week</button></div>
+          <div id="mnMsg"></div>
+          <div id="mnEdit"></div>
+        </div>
+        <div><h2>On the server</h2><div id="mnNow"></div></div>
+      </div>
     </section>
   </main>
 </div>
@@ -757,7 +770,140 @@ $('acRead').onclick = async () => {
   } catch (e) { say('acMsg', 'Could not reach the server. ' + e.message, 'bad'); }
 };
 
-// ---- mess menu and exam timetable (published by Claude, shown and removed here)
+// ---- mess menu: read from the mess's PDF or copied from last week, checked, published
+const addDay = (iso, n) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const mondayOf = (iso) => addDay(iso, -((new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7));
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const WEEK = [0, 1, 2, 3, 4, 5, 6], ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+// The PDF is one table: meals down the left, Monday to Sunday across, the
+// dates in the row under the day names. Each meal's label is centred on its
+// block of rows, which is how the blocks are told apart. A cell that wraps
+// onto two lines has them closer together than two rows.
+// menu-pdf:start
+function menuFromPdf(items) {
+  const t = items.map((i) => ({ s: String(i.str || '').replace(/\s+/g, ' ').trim(), x: i.transform[4], y: i.transform[5], w: i.width })).filter((i) => i.s);
+  const mid = (i) => i.x + i.w / 2;
+  const NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const heads = t.filter((i) => NAMES.includes(i.s.toLowerCase())).sort((a, b) => a.x - b.x);
+  if (heads.length !== 7 || heads.some((h, k) => h.s.toLowerCase() !== NAMES[k])) return null;
+  const cols = heads.map(mid), half = (cols[6] - cols[0]) / 12;
+  const col = (i) => { const c = mid(i); return c < cols[0] - half || c > cols[6] + half ? -1 : cols.reduce((k, x, j) => (Math.abs(c - x) < Math.abs(c - cols[k]) ? j : k), 0); };
+  const DATE = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})$/;
+  const dates = t.filter((i) => i.y < heads[0].y && DATE.test(i.s) && col(i) >= 0);
+  const top = dates.length ? Math.max(...dates.map((d) => d.y)) : heads[0].y;
+  const mon = dates.find((d) => col(d) === 0);
+  let week = '';
+  if (mon) { const [, d, m, y] = mon.s.match(DATE); week = `${y.length === 2 ? '20' + y : y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`; }
+  const body = t.filter((i) => i.y < top - 1 && col(i) >= 0);
+  const labels = t.filter((i) => i.y < top - 1 && mid(i) < cols[0] - half).sort((a, b) => b.y - a.y);
+  if (!body.length || !labels.length) return null;
+  const pitch = top - Math.max(...body.map((i) => i.y));
+  let edge = top - pitch / 2;
+  const meals = labels.map((l, k) => {
+    const end = k === labels.length - 1 ? -Infinity : 2 * l.y - edge;
+    const block = body.filter((i) => i.y <= edge && i.y > end);
+    edge = end;
+    return { n: l.s, days: WEEK.map((c) => {
+      const lines = block.filter((i) => col(i) === c).sort((a, b) => (Math.abs(a.y - b.y) > 1.5 ? b.y - a.y : a.x - b.x));
+      const out = [];
+      lines.forEach((i, j) => { if (j && lines[j - 1].y - i.y < pitch * 0.85) out[out.length - 1] += ' ' + i.s; else out.push(i.s); });
+      return out.filter((s) => !/^[-–—]+$/.test(s));
+    }) };
+  });
+  return { week, meals };
+}
+// menu-pdf:end
+
+let pdfjs = null;
+async function pdfItems(buf) {
+  if (!pdfjs) { pdfjs = await import('/vendor/pdfjs/pdf.min.js'); pdfjs.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.js'; }
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+  return (await (await doc.getPage(1)).getTextContent()).items;
+}
+const mnNext = () => {
+  const now = mondayOf(todayIso()), last = (data.menus || []).map((w) => w.week).sort().pop();
+  return last && last >= now ? addDay(last, 7) : now;
+};
+let mnDraft = null;
+function mnSync() {
+  if (!mnDraft) return;
+  mnDraft.week = $('mnWeek').value;
+  document.querySelectorAll('[data-mn]').forEach((el) => { mnDraft.meals[+el.dataset.mn].n = el.value; });
+  document.querySelectorAll('[data-mr]').forEach((el) => {
+    mnDraft.meals[+el.dataset.mr].days[+el.dataset.mc] = el.value.split('\n').map((s) => s.trim()).filter(Boolean);
+  });
+}
+function mnEditDraw() {
+  if (!mnDraft) { $('mnEdit').innerHTML = ''; return; }
+  const w = mnDraft.week, ok = ISO.test(w);
+  const on = ok && (data.menus || []).some((x) => x.week === w);
+  const dow = ok ? new Date(w + 'T00:00:00').getDay() : 1;
+  $('mnEdit').innerHTML = `<div class="row" style="margin-top:16px; align-items:center">
+      <label class="f">First day of the week<input id="mnWeek" type="date" value="${esc(w)}"></label>
+      <span class="${dow !== 1 ? 'bad' : 'dim'}">${dow !== 1 ? `That is a ${DAYS[dow]}: the first column goes to that day.` : on ? 'A menu for this week is already published. Publishing replaces it.' : ''}</span></div>
+    <p class="note">One dish per line. Leave a box empty when that meal is not served that day; clear a meal's name to drop the whole row.</p>
+    <div class="tbl mngrid" style="margin-top:12px"><table><thead><tr><th>Meal</th>${WEEK.map((k) => `<th>${ok ? nice(addDay(w, k)) : ''}</th>`).join('')}</tr></thead><tbody>
+    ${mnDraft.meals.map((m, r) => `<tr><td><input data-mn="${r}" value="${esc(m.n)}" aria-label="Meal name" style="width:100%; padding:6px 8px; font-weight:600; border-width:1.5px; border-radius:10px"></td>${m.days.map((items, c) => `<td><textarea data-mr="${r}" data-mc="${c}" rows="2" aria-label="${esc(m.n)}, day ${c + 1}">${esc(items.join('\n'))}</textarea></td>`).join('')}</tr>`).join('')}
+    </tbody></table></div>
+    <div class="row" style="margin-top:14px"><button id="mnPublish" type="button" class="go">${on ? 'Replace' : 'Publish'} for everyone</button><button id="mnDiscard" type="button">Discard</button></div>
+    <div id="mnPubMsg"></div>`;
+  const fit = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 3 + 'px'; };
+  document.querySelectorAll('[data-mr]').forEach((el) => { fit(el); el.oninput = () => fit(el); });
+  $('mnWeek').onchange = () => { mnSync(); mnEditDraw(); };
+  $('mnDiscard').onclick = () => { mnDraft = null; $('mnFile').value = ''; say('mnMsg', ''); mnEditDraw(); };
+  $('mnPublish').onclick = mnPublish;
+}
+async function mnPublish() {
+  mnSync();
+  const w = mnDraft.week, meals = mnDraft.meals.filter((m) => m.n.trim());
+  if (!ISO.test(w)) return say('mnPubMsg', 'Choose the first day of the week.', 'bad');
+  if (meals.length > 8) return say('mnPubMsg', 'At most 8 meals a day.', 'bad');
+  const days = WEEK.map((k) => ({ d: addDay(w, k), meals: meals.map((m) => ({ n: m.n.trim(), items: m.days[k] })).filter((m) => m.items.length) }));
+  if (!days.some((d) => d.meals.length)) return say('mnPubMsg', 'Every box is empty.', 'bad');
+  const long = meals.find((m) => m.days.some((d) => d.length > 30));
+  if (long) return say('mnPubMsg', `${long.n} has more than 30 dishes on one day.`, 'bad');
+  const on = (data.menus || []).some((x) => x.week === w);
+  if (!confirm(`${on ? 'Replace' : 'Publish'} the menu for the week of ${nice(w)}? Every phone gets it.`)) return;
+  $('mnPublish').disabled = true; say('mnPubMsg', 'Publishing...', 'dim');
+  try {
+    const r = await fetch('/api/menu', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week: w, days }) });
+    if (r.status === 401) return lock('');
+    const j = await r.json();
+    if (!r.ok) { $('mnPublish').disabled = false; return say('mnPubMsg', j.error === 'bad menu' ? 'The server refused it: a dish name may be over 80 letters.' : j.error || 'The server refused it.', 'bad'); }
+    mnDraft = null; $('mnFile').value = ''; mnEditDraw();
+    say('mnMsg', `Published the week of ${nice(w)}. Phones show it on their next refresh.`, 'ok');
+    load();
+  } catch (e) { $('mnPublish').disabled = false; say('mnPubMsg', 'Could not reach the server.', 'bad'); }
+}
+async function mnRead(buf) {
+  mnDraft = null; mnEditDraw();
+  say('mnMsg', 'Reading the PDF...', 'dim');
+  let m;
+  try { m = menuFromPdf(await pdfItems(buf)); } catch (e) { return say('mnMsg', 'Could not open that PDF. ' + e.message, 'bad'); }
+  if (!m) return say('mnMsg', 'No Monday to Sunday table found in this PDF. A scanned or photographed menu has no text to read: press Start from last week and type the changes instead.', 'bad');
+  mnDraft = { week: m.week || mnNext(), meals: m.meals };
+  say('mnMsg', `Read ${m.meals.length} meals${m.week ? ` for the week of ${nice(m.week)}` : ', but no dates: check the first day below'}. Check every box against the PDF, then publish.`, m.week ? 'dim' : 'bad');
+  mnEditDraw();
+}
+$('mnRead').onclick = async () => {
+  const f = $('mnFile').files[0];
+  if (!f) return say('mnMsg', 'Choose the PDF first.', 'bad');
+  mnRead(await f.arrayBuffer());
+};
+$('mnCopy').onclick = () => {
+  const src = (data.menus || []).slice().sort((a, b) => b.week.localeCompare(a.week))[0];
+  const names = src ? [...new Set(src.days.flatMap((d) => d.meals.map((m) => m.n)))] : ['Breakfast', 'Lunch', 'Snacks', 'Dinner'];
+  mnDraft = { week: mnNext(), meals: names.map((n) => ({ n, days: WEEK.map((k) => {
+    const d = src && src.days.find((x) => x.d === addDay(src.week, k)), m = d && d.meals.find((x) => x.n === n);
+    return m ? [...m.items] : [];
+  }) })) };
+  $('mnFile').value = '';
+  say('mnMsg', src ? `Copied the week of ${nice(src.week)}. Change what is different, then publish.` : 'No earlier week on the server, so the boxes start empty.', 'dim');
+  mnEditDraw();
+};
+
+// ---- published mess menus and exam timetables, shown and removed here
 function mnDraw() {
   const weeks = data.menus || [];
   $('mnNow').innerHTML = weeks.length ? weeks.map((w) => {
@@ -942,7 +1088,18 @@ async function upDraw() {
   const rows = j.uploads || [];
   $('nUploads').textContent = rows.filter((u) => !u.done).length || '';
   $('upList').innerHTML = table(['When', 'From', 'File', ''], rows.map((u) => `<tr><td>${when(u.created)}</td><td>${esc(u.sent_by)}</td><td><a href="/api/uploads?id=${u.id}" target="_blank" rel="noopener">${esc(u.name || 'file')}</a> <span class="dim">${Math.round(u.size / 1024)} KB</span>${u.note ? `<span class="s">${esc(u.note)}</span>` : ''}</td>
-    <td class="act"><button class="sm" type="button" data-updone="${u.id}" data-to="${!u.done}">${u.done ? 'Done ✓' : 'Mark done'}</button></td></tr>`).join(''), 'Nothing sent yet.');
+    <td class="act">${u.mime === 'application/pdf' ? `<button class="sm" type="button" data-upread="${u.id}">Read into menu</button> ` : ''}<button class="sm" type="button" data-updone="${u.id}" data-to="${!u.done}">${u.done ? 'Done ✓' : 'Mark done'}</button></td></tr>`).join(''), 'Nothing sent yet.');
+  document.querySelectorAll('[data-upread]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/uploads?id=' + b.dataset.upread);
+      if (r.status === 401) return lock('');
+      if (!r.ok) throw new Error('Server error ' + r.status);
+      const buf = await r.arrayBuffer();
+      location.hash = '#menu'; $('mnFile').value = ''; mnRead(buf);
+    } catch (e) { location.hash = '#menu'; say('mnMsg', 'Could not fetch that file. ' + e.message, 'bad'); }
+    finally { b.disabled = false; }
+  });
   document.querySelectorAll('[data-updone]').forEach((b) => b.onclick = async () => {
     b.disabled = true; await fetch('/api/uploads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'done', id: Number(b.dataset.updone), done: b.dataset.to === 'true' }) }); upDraw();
   });

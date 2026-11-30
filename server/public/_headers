@@ -1,12 +1,12 @@
 /admin
   X-Robots-Tag: noindex
   Cache-Control: no-store
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'
 
 /admin.html
   X-Robots-Tag: noindex
   Cache-Control: no-store
-  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'
 
 /IIMM-Buddy.apk
   Content-Type: application/vnd.android.package-archive
