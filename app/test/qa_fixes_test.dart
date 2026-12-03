@@ -2,6 +2,8 @@ import 'package:attendance_planner/backend.dart';
 import 'package:attendance_planner/crony_ui.dart';
 import 'package:attendance_planner/inbox.dart';
 import 'package:attendance_planner/moodle.dart';
+import 'package:attendance_planner/moodle_ui.dart';
+import 'package:attendance_planner/net.dart';
 import 'package:attendance_planner/planner.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -116,5 +118,19 @@ void main() {
         inboxItems(prefs, now.add(const Duration(seconds: 1)))
             .map((i) => i.key),
         ['notice:6']);
+  });
+
+  test("a college outage page reads as the college's server, not an error", () {
+    expect(() => checkCollegeReply('Moodle', 200, '<html>down</html>'),
+        throwsA(isA<CollegeServerDown>()));
+    expect(() => checkCollegeReply('attendance portal', 503, '{}'),
+        throwsA(isA<CollegeServerDown>()));
+    checkCollegeReply('Moodle', 200, ' {"ok":true}'); // data passes
+    expect(errorText(CollegeServerDown('Moodle')), collegeDownText);
+    expect(errorText(const FormatException('Unexpected character', '<html>')),
+        collegeDownText);
+    expect(errorText(Exception('No file found')), 'No file found');
+    expect('${CollegeServerDown('attendance portal')}',
+        'College server down: attendance portal, sent a web page');
   });
 }

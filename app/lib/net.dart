@@ -21,6 +21,25 @@ const moodleLogin = '$moodleBase/login/index.php';
 
 class NotSignedIn implements Exception {}
 
+/// A college site (the attendance portal or Moodle) sent an error page or
+/// an outage page instead of its data: their side is down, not Crony.
+class CollegeServerDown implements Exception {
+  CollegeServerDown(this.site, [this.status]);
+  final String site;
+  final int? status;
+
+  @override
+  String toString() =>
+      'College server down: $site${status == null ? ', sent a web page' : ', HTTP $status'}';
+}
+
+/// Throws [CollegeServerDown] when a reply that should be data is a server
+/// error or a web page.
+void checkCollegeReply(String site, int status, String body) {
+  if (status >= 500) throw CollegeServerDown(site, status);
+  if (body.trimLeft().startsWith('<')) throw CollegeServerDown(site);
+}
+
 const _agent = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
     '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
 
@@ -142,7 +161,9 @@ Future<String> siteApi(String path, {Future<bool> Function()? onScreen}) async {
     final out = r.url.path.endsWith('login.php') ||
         r.status == 401 ||
         body.contains('Unauthorized access');
-    return out ? null : body;
+    if (out) return null;
+    checkCollegeReply('attendance portal', r.status, body);
+    return body;
   }
 
   var body = await once();

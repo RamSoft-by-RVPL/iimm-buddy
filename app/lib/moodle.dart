@@ -255,7 +255,9 @@ class Moodle {
         jsonBody: jsonEncode([
           {'index': 0, 'methodname': method, 'args': args}
         ]));
-    final decoded = jsonDecode(await r.text());
+    final raw = await r.text();
+    checkCollegeReply('Moodle', r.status, raw);
+    final decoded = jsonDecode(raw);
     final res = decoded is List ? decoded.first : decoded;
     if (res is Map && (res['error'] == true || res['error'] is String)) {
       final code =

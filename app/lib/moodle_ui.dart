@@ -49,9 +49,19 @@ String dueShort(DateTime d, DateTime now) {
   return 'Due in ${left.inDays} ${left.inDays == 1 ? 'day' : 'days'}';
 }
 
-String errorText(Object e) => e is SocketException || e is HttpException
-    ? 'No connection'
-    : '$e'.replaceFirst('Exception: ', '');
+/// What a student reads when something failed.
+String errorText(Object e) {
+  if (e is SocketException || e is HttpException) return 'No connection';
+  if (e is CollegeServerDown || _isWebPage(e)) return collegeDownText;
+  return '$e'.replaceFirst('Exception: ', '');
+}
+
+const collegeDownText = "The college's server is having trouble right now. "
+    "It's not a Crony problem, and Crony will try again on its own.";
+
+/// A college page arrived where data was expected.
+bool _isWebPage(Object e) =>
+    e is FormatException && '${e.source ?? ''}'.trimLeft().startsWith('<');
 
 /// Status line under an assignment: green once handed in, red when late.
 Widget assignLine(AssignInfo a, ThemeData t) {

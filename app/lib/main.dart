@@ -487,7 +487,9 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
               Strip(
                 icon: Icons.cloud_off_outlined,
                 color: Tone.of(context).warn,
-                text: 'Showing saved data. Could not refresh: $error',
+                text: error == collegeDownText
+                    ? '$error Showing your last saved data.'
+                    : 'Showing saved data. Could not refresh: $error',
                 action: 'Retry',
                 onAction: refresh,
               ),
