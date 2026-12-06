@@ -13,6 +13,7 @@ import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'demo.dart';
 import 'faculty.dart';
 import 'log.dart';
 import 'sheet.dart';
@@ -97,6 +98,9 @@ Future<(int, String)> apiSend(String method, Uri url,
     {String? body, String? key, Map<String, String> headers = const {}}) async {
   final standIn = apiStandIn;
   if (standIn != null) return standIn(method, url, body);
+  // The demo student is not a real one: nothing it does reaches the server.
+  if (demoMode && method != 'GET')
+    return (403, jsonEncode({'error': demoNote}));
   Object? failure;
   for (final (address, link) in _routes(url)) {
     final client = address == null

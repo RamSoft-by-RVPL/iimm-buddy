@@ -1,4 +1,5 @@
 import 'package:attendance_planner/demo.dart';
+import 'package:attendance_planner/backend.dart';
 import 'package:attendance_planner/moodle.dart';
 import 'package:attendance_planner/net.dart';
 import 'package:attendance_planner/site.dart';
@@ -31,6 +32,11 @@ void main() {
     expect(courses, hasLength(6));
     expect(await m.sections(courses.first.id), isNotEmpty);
     expect(await m.deadlines(), hasLength(2));
+
+    final (status, text) =
+        await apiSend('POST', Uri.parse('$apiBase/api/ratings'), body: '{}');
+    expect(status, 403);
+    expect(text, contains('Not in the demo'));
 
     await stopDemo(prefs);
     expect(isDemo(prefs), isFalse);
