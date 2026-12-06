@@ -99,8 +99,9 @@ Future<(int, String)> apiSend(String method, Uri url,
   final standIn = apiStandIn;
   if (standIn != null) return standIn(method, url, body);
   // The demo student is not a real one: nothing it does reaches the server.
-  if (demoMode && method != 'GET')
+  if (demoMode && method != 'GET') {
     return (403, jsonEncode({'error': demoNote}));
+  }
   Object? failure;
   for (final (address, link) in _routes(url)) {
     final client = address == null
