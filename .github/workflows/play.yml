@@ -108,6 +108,9 @@ jobs:
             if grep -q "permission.$p\"" "$m"; then echo "$p is still in the manifest"; exit 1; fi
           done
 
+      - name: Check it installs on 16 KB page phones
+        run: python3 ../.github/scripts/check_16k.py /tmp/crony.aab
+
       - uses: actions/upload-artifact@v4
         with:
           name: crony-${{ steps.v.outputs.version }}-${{ steps.v.outputs.build }}

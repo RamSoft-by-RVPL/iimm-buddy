@@ -69,6 +69,9 @@ android {
             throw new GradleException("The Play build needs UPLOAD_KEYSTORE and UPLOAD_STORE_PASSWORD")
         }
         sourceSets.release.manifest.srcFile "src/play/AndroidManifest.xml"
+        // AGP 8.1 cannot 16 KB-align uncompressed native libraries in the APKs
+        // Play makes from the bundle, so the Play build ships them compressed.
+        packagingOptions.jniLibs.useLegacyPackaging = true
     }
 
     buildTypes {
