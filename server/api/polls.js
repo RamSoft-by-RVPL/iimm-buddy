@@ -9,7 +9,8 @@
 //                     admin, or a role holder (header X-Role) for the people
 //                     their role covers; also sends a notification.
 //                     users (admin only): install ids, for a poll only those
-//                     phones see (a preview on the admin's own phone)
+//                     phones see (a preview on the admin's own phone);
+//                     quiet: true (admin only) sends no notification
 //   POST   /api/polls {action:'close', poll}    its maker or the admin
 //   DELETE /api/polls?id=12                     its maker or the admin
 
@@ -119,6 +120,9 @@ module.exports = async (req, res) => {
       VALUES (${batch}, ${question}, ${JSON.stringify(options)}::jsonb, ${byUser},
         ${role ? role.label : ''}, now() + make_interval(hours => ${hours}), ${users})
       RETURNING id`;
+    // quiet (admin only): no notification of its own, for a set of polls
+    // that one notice announces.
+    if (b.quiet === true && !role) return res.status(200).json({ ok: true, id: Number(p.id), pushed: null });
     // Everyone hears about it the usual way; the app shows the poll itself.
     const title = `${role ? role.label + ' poll' : 'Poll'}: ${question}`.slice(0, 120);
     const body = `Open Crony to vote: ${options.join(' / ')}`.slice(0, 500);
