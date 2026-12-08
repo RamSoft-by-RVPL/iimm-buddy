@@ -5,9 +5,11 @@
 //                     everyone, with the votes so far and this phone's vote
 //   POST   /api/polls {action:'vote', poll, user, choice}
 //                     a phone that uses the app votes (again, while open)
-//   POST   /api/polls {action:'create', question, options, hours, batch}
+//   POST   /api/polls {action:'create', question, options, hours, batch, users}
 //                     admin, or a role holder (header X-Role) for the people
-//                     their role covers; also sends a notification
+//                     their role covers; also sends a notification.
+//                     users (admin only): install ids, for a poll only those
+//                     phones see (a preview on the admin's own phone)
 //   POST   /api/polls {action:'close', poll}    its maker or the admin
 //   DELETE /api/polls?id=12                     its maker or the admin
 
@@ -27,6 +29,7 @@ async function listFor(batch, user) {
       (SELECT choice FROM poll_votes WHERE poll_id = p.id AND user_id = ${user}) AS mine
     FROM polls p
     WHERE (p.batch = '' OR p.batch = ${batch}) AND p.created > now() - interval '14 days'
+      AND (cardinality(p.users) = 0 OR ${user} = ANY(p.users))
     ORDER BY p.created DESC LIMIT 20`;
   return polls.map(shape);
 }
@@ -69,13 +72,14 @@ module.exports = async (req, res) => {
       return res.status(400).json({ error: 'bad vote' });
     }
     const [p] = await sql`
-      SELECT batch, options, (closed OR closes <= now()) AS ended FROM polls WHERE id = ${id}`;
+      SELECT batch, options, users, (closed OR closes <= now()) AS ended FROM polls WHERE id = ${id}`;
     if (!p) return res.status(404).json({ error: 'That poll is gone.' });
     if (p.ended) return res.status(400).json({ error: 'This poll has closed.' });
     if (choice < 0 || choice >= p.options.length) return res.status(400).json({ error: 'bad choice' });
     // Only phones that use the app, and for a batch's poll only that batch.
     const [u] = await sql`SELECT batch FROM users WHERE id = ${user}`;
-    if (!u || (p.batch && u.batch !== p.batch)) return res.status(403).json({ error: 'This poll is not for you.' });
+    const forMe = p.users && p.users.length ? p.users.includes(user) : !p.batch || (u && u.batch === p.batch);
+    if (!u || !forMe) return res.status(403).json({ error: 'This poll is not for you.' });
     await sql`
       INSERT INTO poll_votes (poll_id, user_id, choice) VALUES (${id}, ${user}, ${choice})
       ON CONFLICT (poll_id, user_id) DO UPDATE SET choice = EXCLUDED.choice, at = now()`;
@@ -104,20 +108,24 @@ module.exports = async (req, res) => {
         WHERE by_user = ${role.user_id} AND created > now() - interval '1 day'`;
       if (n >= 10) return res.status(429).json({ error: 'At most 10 posts a day. Try again tomorrow.' });
     }
+    const users = Array.isArray(b.users) ? [...new Set(b.users.map(String))] : [];
+    if (users.length && role) return res.status(400).json({ error: 'not allowed' });
+    if (users.length > 50 || users.some((x) => !USER.test(x))) return res.status(400).json({ error: 'bad users' });
+    if (users.length) batch = '';
     const by = role ? `${role.name} (${role.label})` : sessionUser(req) || 'key';
     const byUser = role ? role.user_id : '';
     const [p] = await sql`
-      INSERT INTO polls (batch, question, options, by_user, sent_by, closes)
+      INSERT INTO polls (batch, question, options, by_user, sent_by, closes, users)
       VALUES (${batch}, ${question}, ${JSON.stringify(options)}::jsonb, ${byUser},
-        ${role ? role.label : ''}, now() + make_interval(hours => ${hours}))
+        ${role ? role.label : ''}, now() + make_interval(hours => ${hours}), ${users})
       RETURNING id`;
     // Everyone hears about it the usual way; the app shows the poll itself.
     const title = `${role ? role.label + ' poll' : 'Poll'}: ${question}`.slice(0, 120);
     const body = `Open Crony to vote: ${options.join(' / ')}`.slice(0, 500);
     const [n] = await sql`
-      INSERT INTO notices (batch, title, body, sent_by, by_user)
-      VALUES (${batch}, ${title}, ${body}, ${by}, ${byUser}) RETURNING id`;
-    const pushed = await pushNotice({ id: n.id, batch, title, body, users: [] });
+      INSERT INTO notices (batch, title, body, sent_by, by_user, users)
+      VALUES (${batch}, ${title}, ${body}, ${by}, ${byUser}, ${users}) RETURNING id`;
+    const pushed = await pushNotice({ id: n.id, batch, title, body, users });
     return res.status(200).json({ ok: true, id: Number(p.id), pushed });
   }
 

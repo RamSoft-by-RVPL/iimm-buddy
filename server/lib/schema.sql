@@ -149,6 +149,8 @@ CREATE TABLE IF NOT EXISTS polls (
   closes   timestamptz NOT NULL,
   closed   boolean NOT NULL DEFAULT false
 );
+-- Install ids that alone see a poll ('{}' = its batch). Admin previews.
+ALTER TABLE polls ADD COLUMN IF NOT EXISTS users text[] NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS poll_votes (
   poll_id bigint NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
   user_id text NOT NULL,
