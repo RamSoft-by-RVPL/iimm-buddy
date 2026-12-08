@@ -21,13 +21,18 @@ import 'site.dart' show Cancelled, ExtraClass;
 /// The app's server. The release builds pass it in (the SITE_URL variable
 /// of the GitHub repo), so moving to another domain needs no code change.
 const apiBase = String.fromEnvironment('API_BASE',
-    defaultValue: 'https://buddy.iimmumbai.in');
+    defaultValue: 'https://crony.ramyaventures.in');
 
-/// Other names of the same server, tried when the custom domain fails:
-/// Cloudflare's own name for the site, then the first address (Vercel),
-/// which forwards to it.
-const _pagesHost = 'iimm-buddy.pages.dev';
-const _oldHost = 'iimm-buddy-api.vercel.app';
+/// The server's names, tried in this order when one fails, each with
+/// addresses known to answer for it. Some networks (the campus Wi-Fi among
+/// them) cannot look up or reach every address, so the app also connects to
+/// these directly. buddy.iimmumbai.in and the pages.dev name pass every
+/// request on to the server.
+const _hosts = <(String, List<String>)>[
+  ('crony.ramyaventures.in', ['104.21.32.6']),
+  ('buddy.iimmumbai.in', []),
+  ('iimm-buddy.pages.dev', ['172.66.44.94', '172.66.47.162']),
+];
 
 /// The batch a student belongs to, as the server names it ("bs-2026-2030").
 /// Read from the attendance site's answer; null before the first refresh.
@@ -46,12 +51,6 @@ String? batchKey(String? rawSummary) {
     return null;
   }
 }
-
-/// Addresses known to answer for those names. Some networks (the campus
-/// Wi-Fi among them) cannot look up or reach every address, so when the
-/// normal way fails the app connects to these directly.
-const _pagesAddresses = ['172.66.44.94', '172.66.47.162'];
-const _oldAddresses = ['76.76.21.21', '64.29.17.3'];
 
 /// A client that connects to [address] while still checking the server's
 /// certificate against its real name.
@@ -72,14 +71,18 @@ HttpClient _clientVia(String address) => HttpClient()
 /// Ways to reach the server, in order: (address to connect to or null for
 /// the normal way, the link to ask for).
 List<(String?, Uri)> _routes(Uri url) {
-  final pages = url.replace(host: _pagesHost);
-  final old = url.replace(host: _oldHost);
+  final known = _hosts.any((h) => h.$1 == url.host);
   return [
     (null, url),
-    if (url.host != _pagesHost) (null, pages),
-    for (final a in _pagesAddresses) (a, pages),
-    if (url.host != _oldHost) (null, old),
-    for (final a in _oldAddresses) (a, old),
+    for (final (host, addresses) in _hosts)
+      if (host == url.host) for (final a in addresses) (a, url),
+    // Another server (a test build): no other names to try.
+    if (known)
+      for (final (host, addresses) in _hosts)
+        if (host != url.host) ...[
+          (null, url.replace(host: host)),
+          for (final a in addresses) (a, url.replace(host: host)),
+        ],
   ];
 }
 

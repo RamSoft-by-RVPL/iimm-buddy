@@ -34,7 +34,7 @@ permissions:
 env:
   # The app's server and download page. Set the SITE_URL repository variable
   # to move to another domain; the app is built to call it.
-  SITE: ${{ vars.SITE_URL || 'https://buddy.iimmumbai.in' }}
+  SITE: ${{ vars.SITE_URL || 'https://crony.ramyaventures.in' }}
   TZ: Asia/Kolkata   # the app and its tests work in India time
 
 jobs:

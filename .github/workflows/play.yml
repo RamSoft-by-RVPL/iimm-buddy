@@ -27,7 +27,7 @@ permissions:
 
 env:
   TZ: Asia/Kolkata
-  SITE: ${{ vars.SITE_URL || 'https://buddy.iimmumbai.in' }}
+  SITE: ${{ vars.SITE_URL || 'https://crony.ramyaventures.in' }}
 
 jobs:
   bundle:
