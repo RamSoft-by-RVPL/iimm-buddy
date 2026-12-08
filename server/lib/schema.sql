@@ -106,6 +106,13 @@ CREATE TABLE IF NOT EXISTS roles (
   set_by  text NOT NULL DEFAULT '',
   created timestamptz NOT NULL DEFAULT now()
 );
+-- A role belongs to one person (roll number). A new phone of that person
+-- waits in pending_user until the admin moves the role there.
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS pending_user text NOT NULL DEFAULT '';
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS pending_at timestamptz;
+-- Installs that gave the role up or were ignored: never asked about again.
+ALTER TABLE roles ADD COLUMN IF NOT EXISTS passed_over text[] NOT NULL DEFAULT '{}';
+CREATE UNIQUE INDEX IF NOT EXISTS roles_one_per_roll ON roles (roll) WHERE roll <> '';
 -- The install id of the student who posted a message ('' = the admin).
 ALTER TABLE notices ADD COLUMN IF NOT EXISTS by_user text NOT NULL DEFAULT '';
 -- Which app the phone runs: in.ramyaventures.crony (Play) or the site's build; '' before 0.9.2.

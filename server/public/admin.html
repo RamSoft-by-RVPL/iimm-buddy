@@ -105,6 +105,8 @@
   .calm { padding: 18px 4px; color: var(--dim); }
   .tag { display: inline-block; font: 500 12px var(--text); padding: 1px 8px; border-radius: 99px; border: 1.5px solid var(--ink); background: var(--lemon); color: var(--onbrand); margin-right: 6px; white-space: nowrap; }
   .tag.r { background: var(--badbg); color: var(--bad); border-color: var(--bad); }
+  tr.wait td { background: var(--tint); }
+  tr.wait .act { display: block; margin-top: 8px; }
   .tag.w { background: var(--field); color: var(--ink); }
   .post { display: grid; grid-template-columns: 58px 1fr auto; gap: 12px; padding: 11px 0; border-bottom: 1.5px dashed var(--line); }
   .post:last-child { border-bottom: 0; } .post time { color: var(--dim); font-size: 13px; padding-top: 1px; }
@@ -290,7 +292,7 @@
     </section>
 
     <section data-view="roles" hidden>
-      <div class="head"><h1>People who can post</h1><p>Class reps (CR), mess secretaries and hostel secretaries get a "Post an update" screen in the app (0.8.20 or newer). Their posts start with their role ("CR: ...") and show under Notifications with their name. At most 10 posts a day each. A CR can also cancel and put back classes of their batch.</p></div>
+      <div class="head"><h1>People who can post</h1><p>Class reps (CR), mess secretaries and hostel secretaries get a "Post an update" screen in the app (0.8.20 or newer). Their posts start with their role ("CR: ...") and show under Notifications with their name. At most 10 posts a day each. A CR can also cancel and put back classes of their batch. A role belongs to the person: when they move to a new phone or reinstall, the new phone shows up here and you allow it with one tap.</p></div>
       <div class="stack">
         <div class="card">
           <h2>Give a role</h2>
@@ -1021,8 +1023,22 @@ async function rlDraw() {
   let j;
   try { const r = await fetch('/api/roles'); if (r.status === 401) return lock(''); j = await r.json(); } catch (e) { return; }
   roles = j.roles || [];
-  $('nRoles').textContent = roles.length || '';
-  $('rlList').innerHTML = table(['Person', 'Role', 'Posts to', 'App', 'Posts', ''], roles.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.roll ? `<span class="s">${esc(r.roll)}</span>` : ''}</td><td><span class="tag">${esc(j.kinds[r.role] || r.role)}</span></td><td>${esc(r.batch || 'everyone')}</td><td>${vcmp(r.app_version, '0.8.20') < 0 && r.app_version ? `<span class="tag r">${esc(r.app_version)}</span><span class="s bad">needs 0.8.20 to post</span>` : esc(r.app_version || '')}${r.last_seen ? `<span class="s${Date.now() - new Date(r.last_seen) > 7 * 864e5 ? ' bad' : ''}">seen ${ago(r.last_seen)}</span>` : ''}</td><td>${r.posts}</td><td class="act"><button class="sm" type="button" data-unrole="${esc(r.user_id)}" data-name="${esc(r.name)}">Remove</button></td></tr>`).join(''), 'Nobody yet.');
+  const waiting = roles.filter((r) => r.pending_user).length;
+  $('nRoles').textContent = waiting ? `${roles.length} · ${waiting} new phone` : (roles.length || '');
+  const appName = (a) => a === 'in.ramyaventures.crony' ? 'Play app' : /^in\.ramyaventures\.crony\./.test(a || '') ? 'iPhone app' : a === 'in.bharadia.attendance_planner' ? 'site app' : '';
+  const pendingRow = (r) => r.pending_user ? `<tr class="wait"><td colspan="6"><b>New phone for ${esc(r.name)}</b> asked for this role ${ago(r.pending_at)}: ${esc(r.pending_device || 'unknown phone')}${appName(r.pending_app) ? ' · ' + appName(r.pending_app) : ''}${r.pending_version ? ' ' + esc(r.pending_version) : ''}. Now on: ${esc(r.device || 'unknown phone')}${appName(r.app) ? ' · ' + appName(r.app) : ''}.<span class="s">Allow only if ${esc(r.name)} says they changed phones or reinstalled. The old phone loses the role at once.</span><span class="act"><button class="sm go" type="button" data-move="${esc(r.user_id)}" data-name="${esc(r.name)}">Allow on new phone</button> <button class="sm" type="button" data-ignore="${esc(r.user_id)}">Ignore</button></span></td></tr>` : '';
+  $('rlList').innerHTML = table(['Person', 'Role', 'Posts to', 'App', 'Posts', ''], roles.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.roll ? `<span class="s">${esc(r.roll)}</span>` : ''}</td><td><span class="tag">${esc(j.kinds[r.role] || r.role)}</span></td><td>${esc(r.batch || 'everyone')}</td><td>${vcmp(r.app_version, '0.8.20') < 0 && r.app_version ? `<span class="tag r">${esc(r.app_version)}</span><span class="s bad">needs 0.8.20 to post</span>` : esc(r.app_version || '')}${r.last_seen ? `<span class="s${Date.now() - new Date(r.last_seen) > 7 * 864e5 ? ' bad' : ''}">seen ${ago(r.last_seen)}</span>` : ''}</td><td>${r.posts}</td><td class="act"><button class="sm" type="button" data-unrole="${esc(r.user_id)}" data-name="${esc(r.name)}">Remove</button></td></tr>${pendingRow(r)}`).join(''), 'Nobody yet.');
+  const act = async (b, action, msg) => {
+    b.disabled = true;
+    const r = await fetch('/api/roles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, user: b.dataset.move || b.dataset.ignore }) });
+    if (r.status === 401) return lock('');
+    const j = await r.json().catch(() => ({}));
+    say('rlMsg', r.ok ? msg : (j.error || 'That did not work.'), r.ok ? 'ok' : 'bad'); rlDraw();
+  };
+  document.querySelectorAll('[data-move]').forEach((b) => b.onclick = () => {
+    if (confirm(`Move ${b.dataset.name}'s role to the new phone? The old phone loses it at once.`)) act(b, 'move', 'Moved. The new phone gets the post screen within a minute.');
+  });
+  document.querySelectorAll('[data-ignore]').forEach((b) => b.onclick = () => act(b, 'ignore', 'Ignored. That phone will not be shown again for this role.'));
   document.querySelectorAll('[data-unrole]').forEach((b) => b.onclick = async () => {
     if (!confirm(`Remove ${b.dataset.name}'s role? Their phone loses the post screen at once.`)) return;
     b.disabled = true;

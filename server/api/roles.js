@@ -7,13 +7,19 @@
 //                                             (batch: who they post to, '' = everyone)
 //   DELETE /api/roles?user=<install id>       admin: take the role away
 //   POST   /api/roles {action:'me', user}     the phone: its role and token, if any
+//   POST   /api/roles {action:'move', user}   admin: give the role to the person's new phone
+//   POST   /api/roles {action:'ignore', user} admin: forget the new phone that asked
 //   POST   /api/roles {action:'mine'}         a role holder (header X-Role): what
 //                                             they posted in the last two weeks, with
 //                                             how many phones showed each, and how
 //                                             many phones a new post would reach
 //
-// The phone learns its role by asking with its install id, a random name only
-// that phone and the admin know. Posts then carry the token in X-Role.
+// A role belongs to a person (one per roll number) and works on one phone at
+// a time. The phone learns its role by asking with its install id, a random
+// name only that phone and the admin know. Posts then carry the token in X-Role.
+// The roll number a phone reports cannot be checked by the server, so when the
+// same person asks from another install (new phone, reinstall, the Play app)
+// the role is only marked as waiting there; the admin moves it with one tap.
 
 const crypto = require('crypto');
 const { sql, isAdmin, sessionUser, text } = require('../lib/db');
@@ -34,7 +40,17 @@ module.exports = async (req, res) => {
     if (!USER.test(user)) return res.status(400).json({ error: 'bad user' });
     const rows = await sql`SELECT role, batch, token FROM roles WHERE user_id = ${user}`;
     const r = rows[0];
-    if (!r || !ROLES[r.role]) return res.status(200).json({ role: null });
+    if (!r || !ROLES[r.role]) {
+      // Someone with a role, asking from another install? Wait for the admin.
+      const [mine] = await sql`
+        SELECT r.user_id FROM roles r JOIN users u ON u.roll = r.roll
+        WHERE u.id = ${user} AND u.roll <> '' AND NOT (${user} = ANY(r.passed_over))`;
+      if (mine) {
+        await sql`UPDATE roles SET pending_user = ${user}, pending_at = now()
+                  WHERE user_id = ${mine.user_id} AND pending_user <> ${user}`;
+      }
+      return res.status(200).json({ role: null, waiting: Boolean(mine) });
+    }
     return res.status(200).json({
       role: r.role, label: ROLES[r.role], batch: r.batch, token: r.token, can: CAN[r.role],
     });
@@ -94,9 +110,12 @@ module.exports = async (req, res) => {
   if (req.method === 'GET') {
     const roles = await sql`
       SELECT r.user_id, r.role, r.batch, r.name, r.roll, r.created, r.set_by,
-             u.last_seen, u.app_version,
-             (SELECT count(*)::int FROM notices n WHERE n.by_user = r.user_id) AS posts
+             u.last_seen, u.app_version, u.device, u.app,
+             (SELECT count(*)::int FROM notices n WHERE n.by_user = r.user_id) AS posts,
+             r.pending_user, r.pending_at, p.device AS pending_device, p.app AS pending_app,
+             p.app_version AS pending_version, p.last_seen AS pending_seen
       FROM roles r LEFT JOIN users u ON u.id = r.user_id
+        LEFT JOIN users p ON p.id = r.pending_user AND r.pending_user <> ''
       ORDER BY r.role, r.name`;
     return res.status(200).json({ roles, kinds: ROLES });
   }
@@ -111,6 +130,10 @@ module.exports = async (req, res) => {
     if (role === 'cr' && !batch) return res.status(400).json({ error: 'A CR posts to one batch: fill in the batch.' });
     const [u] = await sql`SELECT name, roll FROM users WHERE id = ${user}`;
     if (!u) return res.status(400).json({ error: 'That person has not used the app yet.' });
+    const [other] = u.roll ? await sql`SELECT name FROM roles WHERE roll = ${u.roll} AND user_id <> ${user}` : [];
+    if (other) {
+      return res.status(400).json({ error: `${other.name} already has a role on another phone. Remove it first, or move it there when that phone shows up below.` });
+    }
     const token = crypto.randomBytes(24).toString('hex');
     await sql`
       INSERT INTO roles (user_id, role, batch, name, roll, token, set_by)
@@ -118,6 +141,39 @@ module.exports = async (req, res) => {
       ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role, batch = EXCLUDED.batch,
         name = EXCLUDED.name, roll = EXCLUDED.roll, set_by = EXCLUDED.set_by`;
     const pushed = await tell(user);
+    return res.status(200).json({ ok: true, pushed });
+  }
+
+  if (req.method === 'POST' && (b.action === 'move' || b.action === 'ignore')) {
+    const user = String(b.user || '');
+    if (!USER.test(user)) return res.status(400).json({ error: 'bad user' });
+    const [r] = await sql`SELECT pending_user FROM roles WHERE user_id = ${user}`;
+    if (!r || !r.pending_user) return res.status(400).json({ error: 'No new phone is waiting.' });
+    if (b.action === 'ignore') {
+      // That phone is not shown again for this role.
+      await sql`UPDATE roles SET passed_over = array_append(passed_over, pending_user),
+                  pending_user = '', pending_at = NULL WHERE user_id = ${user}`;
+      return res.status(200).json({ ok: true });
+    }
+    const to = r.pending_user;
+    const [taken] = await sql`SELECT name FROM roles WHERE user_id = ${to}`;
+    if (taken) return res.status(400).json({ error: 'That phone already has a role.' });
+    const [p] = await sql`SELECT name, roll FROM users WHERE id = ${to}`;
+    // A new token, so the old phone loses the role at once.
+    const token = crypto.randomBytes(24).toString('hex');
+    await sql`
+      UPDATE roles SET user_id = ${to}, token = ${token}, pending_user = '', pending_at = NULL,
+        passed_over = array_append(passed_over, ${user}),
+        name = COALESCE(NULLIF(${p ? p.name : ''}, ''), name), set_by = ${sessionUser(req) || 'key'}
+      WHERE user_id = ${user}`;
+    // Their posts stay theirs: history, take-backs and the daily limit.
+    await sql`UPDATE notices SET by_user = ${to} WHERE by_user = ${user}`;
+    await sql`UPDATE polls SET by_user = ${to} WHERE by_user = ${user}`;
+    await sql`UPDATE cancellations SET by_user = ${to} WHERE by_user = ${user}`;
+    await sql`UPDATE extra_classes SET by_user = ${to} WHERE by_user = ${user}`;
+    await sql`UPDATE uploads SET by_user = ${to} WHERE by_user = ${user}`;
+    const pushed = await tell(to);
+    await tell(user);
     return res.status(200).json({ ok: true, pushed });
   }
 
