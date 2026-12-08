@@ -1,0 +1,3 @@
+#!/bin/bash
+# docker compose for Crony with the right file, project and settings.
+exec docker compose -p crony -f "$HOME/crony/repo/server/host/compose.yaml" --env-file "$HOME/crony/.env" "$@"

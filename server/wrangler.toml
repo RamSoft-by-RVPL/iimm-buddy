@@ -1,4 +1,4 @@
-# Cloudflare Pages: the site (public/) and the API (functions/ -> api/*.js).
+# Cloudflare Pages: now only a pass-through to our server (functions/_middleware.js).
 # Build command: node lib/fetch-release.js   (copies the newest APK in)
 # Settings (DATABASE_URL, ADMIN_KEY, FCM_SERVICE_ACCOUNT) are secrets on
 # the Pages project, never in this file.

@@ -1,0 +1,8 @@
+{
+  "name": "crony-host",
+  "private": true,
+  "description": "Runs Crony's server on our own machine (see README.md)",
+  "dependencies": {
+    "pg": "^8.16.3"
+  }
+}

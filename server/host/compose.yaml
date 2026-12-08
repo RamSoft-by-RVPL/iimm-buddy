@@ -1,0 +1,73 @@
+# Crony on rvpl-srv. Run through ~/crony/dc (it passes ~/crony/.env).
+# Everything binds to 127.0.0.1; the public way in is Cloudflare Tunnel.
+name: crony
+services:
+  db:
+    image: postgres:18
+    container_name: crony-db
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "port=5433"]
+    environment:
+      POSTGRES_USER: crony
+      POSTGRES_DB: crony
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: --locale-provider=builtin --locale=C.UTF-8   # same sorting as Neon
+    volumes:
+      - crony-pg:/var/lib/postgresql
+    shm_size: 256mb
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5433", "-U", "crony"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  app:
+    image: node:22-bookworm-slim
+    container_name: crony
+    network_mode: host
+    user: "1001:1001"
+    working_dir: /app
+    command: ["node", "host/main.js"]
+    init: true
+    environment:
+      DATABASE_URL: postgres://crony:${PG_PASSWORD}@127.0.0.1:5433/crony
+      ADMIN_KEY: ${ADMIN_KEY:?}
+      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
+      PORT: "8790"
+      HOST: 127.0.0.1
+      NODE_ENV: production
+      npm_config_cache: /tmp/npm
+    volumes:
+      - ${CRONY_HOME:?}/repo/server:/app
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8790/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "3" }
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: crony-tunnel
+    command: tunnel --config /etc/cloudflared/config.yml run
+    network_mode: host
+    user: "1001:1001"
+    volumes:
+      - ${CRONY_HOME}/cloudflared:/etc/cloudflared:ro
+    depends_on: [app]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  crony-pg:

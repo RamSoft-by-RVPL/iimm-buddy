@@ -2,7 +2,8 @@
 const crypto = require('crypto');
 const { neon } = require('@neondatabase/serverless');
 
-const sql = neon(process.env.DATABASE_URL);
+// On our own server host/main.js puts a plain-Postgres `sql` here first.
+const sql = globalThis.CRONY_SQL || neon(process.env.DATABASE_URL);
 
 function same(a, b) {
   const x = crypto.createHash('sha256').update(String(a)).digest();
