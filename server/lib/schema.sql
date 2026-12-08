@@ -151,6 +151,10 @@ CREATE TABLE IF NOT EXISTS polls (
 );
 -- Install ids that alone see a poll ('{}' = its batch). Admin previews.
 ALTER TABLE polls ADD COLUMN IF NOT EXISTS users text[] NOT NULL DEFAULT '{}';
+-- Who sees the votes: 'live' everyone as they come, 'after' once it closes,
+-- 'hidden' only its maker and the admin. multi: several answers allowed.
+ALTER TABLE polls ADD COLUMN IF NOT EXISTS results text NOT NULL DEFAULT 'live';
+ALTER TABLE polls ADD COLUMN IF NOT EXISTS multi boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS poll_votes (
   poll_id bigint NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
   user_id text NOT NULL,
@@ -158,6 +162,8 @@ CREATE TABLE IF NOT EXISTS poll_votes (
   at      timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (poll_id, user_id)
 );
+-- The answers of a vote on a poll that allows several (choice = the first).
+ALTER TABLE poll_votes ADD COLUMN IF NOT EXISTS picks smallint[];
 
 -- Files a mess secretary sends in (the week's menu as a photo or PDF), for
 -- the admin to publish.

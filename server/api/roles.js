@@ -88,8 +88,11 @@ module.exports = async (req, res) => {
       ORDER BY d, s, id` : [];
     const polls = await sql`
       SELECT p.id, p.question, p.options, p.created, p.closes, (p.closed OR p.closes <= now()) AS ended,
-        COALESCE((SELECT json_agg(json_build_object('c', v.choice, 'n', v.n)) FROM
-          (SELECT choice, count(*)::int AS n FROM poll_votes WHERE poll_id = p.id GROUP BY choice) v), '[]') AS counts
+        p.results, p.multi, (SELECT count(*)::int FROM poll_votes WHERE poll_id = p.id) AS voters,
+        COALESCE((SELECT json_agg(json_build_object('c', v.c, 'n', v.n)) FROM
+          (SELECT c, count(*)::int AS n FROM poll_votes pv,
+             unnest(COALESCE(pv.picks, ARRAY[pv.choice]::smallint[])) AS c
+           WHERE pv.poll_id = p.id GROUP BY c) v), '[]') AS counts
       FROM polls p WHERE p.by_user = ${me.user_id} AND p.created > now() - interval '14 days'
       ORDER BY p.created DESC LIMIT 20`;
     return res.status(200).json({
@@ -100,7 +103,9 @@ module.exports = async (req, res) => {
       polls: polls.map((p) => {
         const votes = p.options.map(() => 0);
         for (const x of p.counts || []) if (x.c >= 0 && x.c < votes.length) votes[x.c] = x.n;
-        return { id: Number(p.id), question: p.question, options: p.options, votes, closes: p.closes, open: !p.ended };
+        // The maker always sees the votes, whoever else may.
+        return { id: Number(p.id), question: p.question, options: p.options, votes, closes: p.closes, open: !p.ended,
+          results: p.results, multi: p.multi, voters: p.voters };
       }),
     });
   }

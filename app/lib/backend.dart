@@ -594,23 +594,68 @@ Future<void> saveCalendar(SharedPreferences prefs, String title,
 
 // ---- Polls.
 
+/// Who sees a poll's votes: everyone as they come in, everyone once it
+/// closes, or only its maker and the admin.
+enum PollResults {
+  live('Live', 'Everyone sees the votes as they come in'),
+  after('After it closes', 'Everyone sees the votes once it closes'),
+  hidden('Hidden', 'Only you see the votes');
+
+  const PollResults(this.label, this.about);
+  final String label;
+  final String about;
+
+  static PollResults of(Object? v) =>
+      values.firstWhere((r) => r.name == v, orElse: () => live);
+}
+
 class Poll {
   Poll(this.id, this.question, this.options, this.votes, this.open, this.closes,
-      {this.mine, this.from = ''});
+      {this.mine,
+      this.from = '',
+      this.results = PollResults.live,
+      this.multi = false,
+      int? voters,
+      Set<int>? picks})
+      : picks = picks ?? {if (mine != null) mine},
+        voters = voters ?? (votes ?? const []).fold<int>(0, (a, b) => a + b);
   final int id;
   final String question;
   final List<String> options;
-  final List<int> votes;
+
+  /// Votes per answer, or null while the poll does not show them.
+  final List<int>? votes;
   final bool open;
   final DateTime closes;
 
-  /// The answer this phone picked, if any.
+  /// The (first) answer this phone picked, if any.
   final int? mine;
+
+  /// Every answer this phone picked (several on a [multi] poll).
+  final Set<int> picks;
 
   /// "CR", "Mess Secretary", or '' from the admin.
   final String from;
+  final PollResults results;
 
-  int get total => votes.fold(0, (a, b) => a + b);
+  /// People may pick more than one answer.
+  final bool multi;
+
+  /// How many people voted.
+  final int voters;
+
+  bool get shown => votes != null;
+  bool get voted => picks.isNotEmpty;
+  int get total => (votes ?? const []).fold(0, (a, b) => a + b);
+
+  /// Votes for answer [i] out of everyone who voted, 0 to 1. On a poll with
+  /// several answers each share is of the people, so they can add up to more.
+  double share(int i) {
+    final v = votes;
+    if (v == null || i >= v.length) return 0;
+    final base = multi ? voters : total;
+    return base == 0 ? 0 : v[i] / base;
+  }
 }
 
 List<Poll> decodePolls(String? raw) {
@@ -621,11 +666,19 @@ List<Poll> decodePolls(String? raw) {
           (p['id'] as num).toInt(),
           '${p['question']}',
           [for (final o in p['options'] as List) '$o'],
-          [for (final v in (p['votes'] as List? ?? [])) (v as num).toInt()],
+          p['votes'] is List
+              ? [for (final v in p['votes'] as List) (v as num).toInt()]
+              : null,
           p['open'] == true,
           DateTime.tryParse('${p['closes']}')?.toLocal() ?? DateTime.now(),
           mine: (p['mine'] as num?)?.toInt(),
           from: '${p['from'] ?? ''}',
+          results: PollResults.of(p['results']),
+          multi: p['multi'] == true,
+          voters: (p['voters'] as num?)?.toInt(),
+          picks: p['picks'] is List
+              ? {for (final c in p['picks'] as List) (c as num).toInt()}
+              : null,
         )
     ];
   } catch (_) {
@@ -638,19 +691,24 @@ List<Poll> decodePolls(String? raw) {
 Future<List<Poll>> pullPolls(SharedPreferences prefs) async {
   final batch = batchKey(prefs.getString('summary')) ?? '';
   final (status, text) = await _send('GET',
-      Uri.parse('$apiBase/api/polls?batch=$batch&user=${installId(prefs)}'));
+      Uri.parse(
+          '$apiBase/api/polls?batch=$batch&user=${installId(prefs)}&v=2'));
   if (status != 200) return decodePolls(prefs.getString('polls'));
   await prefs.setString('polls', text);
   return decodePolls(text);
 }
 
-Future<List<Poll>> vote(SharedPreferences prefs, int poll, int choice) async {
+/// Votes [choice], or [picks] on a poll that allows several answers.
+Future<List<Poll>> vote(SharedPreferences prefs, int poll, int choice,
+    {Set<int>? picks}) async {
   final (status, text) = await _send('POST', Uri.parse('$apiBase/api/polls'),
       body: jsonEncode({
         'action': 'vote',
         'poll': poll,
         'user': installId(prefs),
-        'choice': choice
+        'choice': choice,
+        if (picks != null) 'picks': (picks.toList()..sort()),
+        'v': 2,
       }));
   Map j;
   try {
@@ -668,13 +726,22 @@ Future<List<Poll>> vote(SharedPreferences prefs, int poll, int choice) async {
 
 /// A role holder asks the people their role covers.
 Future<void> createPoll(SharedPreferences prefs, String question,
-        List<String> options, int hours) =>
+        List<String> options, int hours,
+        {PollResults results = PollResults.live, bool multi = false}) =>
     _asRole(prefs, 'POST', '/api/polls', {
       'action': 'create',
       'question': question,
       'options': options,
       'hours': hours,
+      'results': results.name,
+      'multi': multi,
     });
+
+/// Its maker changes who sees a poll's votes.
+Future<void> setPollResults(
+        SharedPreferences prefs, int id, PollResults results) =>
+    _asRole(prefs, 'POST', '/api/polls',
+        {'action': 'results', 'poll': id, 'results': results.name});
 
 Future<void> closePoll(SharedPreferences prefs, int id) =>
     _asRole(prefs, 'POST', '/api/polls', {'action': 'close', 'poll': id});

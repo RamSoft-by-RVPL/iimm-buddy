@@ -1,4 +1,5 @@
-// Polls on the home screen: vote with one tap, then see how everyone voted.
+// Polls on the home screen: vote with one tap (or tick several answers),
+// then see how everyone voted, when the poll shows its votes.
 
 import 'package:flutter/material.dart';
 
@@ -76,10 +77,11 @@ class _PollsCardState extends State<PollsCard> {
     polls = decodePolls(widget.store.prefs.getString('polls'));
   }
 
-  Future<void> pick(Poll p, int i) async {
+  Future<void> pick(Poll p, Set<int> picks) async {
     setState(() => busy = p.id);
     try {
-      final fresh = await vote(widget.store.prefs, p.id, i);
+      final fresh = await vote(widget.store.prefs, p.id, picks.first,
+          picks: p.multi ? picks : null);
       if (mounted) setState(() => polls = fresh);
     } catch (e) {
       if (mounted) {
@@ -100,27 +102,69 @@ class _PollsCardState extends State<PollsCard> {
       const SectionTitle('Polls'),
       for (final p in shown)
         PollTile(
+            key: ValueKey(p.id),
             poll: p,
             busy: busy == p.id,
-            onPick: p.open && busy == null ? (i) => pick(p, i) : null),
+            onVote: p.open && busy == null ? (picks) => pick(p, picks) : null),
     ]);
   }
 }
 
-/// One poll: answers to tap, or the results once voted or closed.
-class PollTile extends StatelessWidget {
+/// The line under a poll: how many voted and when the votes show.
+String pollFoot(Poll p) {
+  final people = '${p.voters} ${p.voters == 1 ? 'person' : 'people'} voted';
+  if (!p.shown) {
+    return p.results == PollResults.after
+        ? '$people · results show when it closes'
+        : '$people · results are private';
+  }
+  if (p.open && p.voted) {
+    return p.multi
+        ? '$people · change your answers any time before it closes'
+        : '$people · tap another answer to change your vote';
+  }
+  return people;
+}
+
+/// One poll: answers to tap, then how everyone voted when the poll shows it.
+/// On a poll that allows several answers, tick them and press Vote.
+class PollTile extends StatefulWidget {
   const PollTile(
-      {super.key, required this.poll, this.onPick, this.busy = false});
+      {super.key, required this.poll, this.onVote, this.busy = false});
   final Poll poll;
-  final void Function(int)? onPick;
+  final void Function(Set<int> picks)? onVote;
   final bool busy;
+
+  @override
+  State<PollTile> createState() => _PollTileState();
+}
+
+class _PollTileState extends State<PollTile> {
+  late Set<int> sel = {...widget.poll.picks};
+
+  @override
+  void didUpdateWidget(PollTile old) {
+    super.didUpdateWidget(old);
+    if (old.poll.picks.length != widget.poll.picks.length ||
+        !old.poll.picks.containsAll(widget.poll.picks)) {
+      sel = {...widget.poll.picks};
+    }
+  }
+
+  bool get changed =>
+      sel.length != widget.poll.picks.length ||
+      !sel.containsAll(widget.poll.picks);
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final p = poll;
-    final results = p.mine != null || !p.open || onPick == null;
+    final p = widget.poll;
+    final canVote = p.open && widget.onVote != null && !widget.busy;
     final muted = t.colorScheme.onSurfaceVariant;
+    // Answers as plain buttons until this phone has voted on a one-answer
+    // poll; after that (or once closed) as bars.
+    final buttons = !p.multi && !p.voted && p.open;
+    final pct = p.shown && (p.voted || !p.open);
     return TiltCard(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -136,27 +180,57 @@ class PollTile extends StatelessWidget {
           Text(p.question,
               style: t.textTheme.titleMedium
                   ?.copyWith(fontWeight: FontWeight.w600)),
+          if (p.multi || p.results != PollResults.live) ...[
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              if (p.multi) const _Tag(Icons.checklist, 'Pick any'),
+              if (p.results == PollResults.after)
+                const _Tag(Icons.schedule, 'Results when it closes'),
+              if (p.results == PollResults.hidden)
+                const _Tag(Icons.lock_outline, 'Private results'),
+            ]),
+          ],
           const SizedBox(height: 10),
           for (final (i, o) in p.options.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: results
-                  ? _Bar(
-                      label: o,
-                      votes: i < p.votes.length ? p.votes[i] : 0,
-                      total: p.total,
-                      mine: p.mine == i,
-                      onTap: p.open && onPick != null ? () => onPick!(i) : null)
-                  : OutlinedButton(
-                      onPressed: busy ? null : () => onPick?.call(i),
+              child: buttons
+                  ? OutlinedButton(
+                      onPressed: canVote ? () => widget.onVote!({i}) : null,
                       style: OutlinedButton.styleFrom(
                           alignment: Alignment.centerLeft),
                       child: Text(o),
-                    ),
+                    )
+                  : _Bar(
+                      label: o,
+                      share: pct ? p.share(i) : 0,
+                      percent: pct,
+                      mine: p.multi ? sel.contains(i) : p.picks.contains(i),
+                      tick: p.multi,
+                      onTap: !canVote
+                          ? null
+                          : p.multi
+                              ? () => setState(() =>
+                                  sel.contains(i) ? sel.remove(i) : sel.add(i))
+                              : () => widget.onVote!({i})),
             ),
-          Text(
-              '${p.total} ${p.total == 1 ? 'vote' : 'votes'}'
-              '${p.open && p.mine != null ? ' · tap another answer to change your vote' : ''}',
+          if (p.multi && p.open && (changed || !p.voted))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FilledButton(
+                onPressed: canVote && sel.isNotEmpty && changed
+                    ? () => widget.onVote!({...sel})
+                    : null,
+                child: Text(widget.busy
+                    ? 'Sending...'
+                    : p.voted
+                        ? 'Change my answers'
+                        : sel.isEmpty
+                            ? 'Tick one or more'
+                            : 'Vote'),
+              ),
+            ),
+          Text(pollFoot(p),
               style: t.textTheme.bodySmall?.copyWith(color: muted)),
         ]),
       ),
@@ -164,23 +238,51 @@ class PollTile extends StatelessWidget {
   }
 }
 
+class _Tag extends StatelessWidget {
+  const _Tag(this.icon, this.text);
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
+      decoration: BoxDecoration(
+        color: t.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 14, color: t.colorScheme.onSurfaceVariant),
+        const SizedBox(width: 4),
+        Text(text,
+            style: t.textTheme.labelSmall
+                ?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+      ]),
+    );
+  }
+}
+
 class _Bar extends StatelessWidget {
   const _Bar(
       {required this.label,
-      required this.votes,
-      required this.total,
+      required this.share,
+      required this.percent,
       required this.mine,
+      this.tick = false,
       this.onTap});
   final String label;
-  final int votes;
-  final int total;
+  final double share;
+  final bool percent;
   final bool mine;
+
+  /// A tick box in front (a poll that allows several answers).
+  final bool tick;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final share = total == 0 ? 0.0 : votes / total;
     final fill = mine
         ? t.colorScheme.primaryContainer
         : t.colorScheme.surfaceContainerHighest;
@@ -199,18 +301,31 @@ class _Bar extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Stack(alignment: Alignment.centerLeft, children: [
           Positioned.fill(
-            child: FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: share,
-              child: ColoredBox(color: fill),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: share.clamp(0.0, 1.0)),
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeOutCubic,
+              builder: (_, w, __) => FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: w,
+                child: ColoredBox(color: fill),
+              ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(children: [
-              if (mine) ...[
-                Icon(Icons.check_circle,
-                    size: 18, color: t.colorScheme.primary),
+              if (tick || mine) ...[
+                Icon(
+                    tick
+                        ? (mine
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank)
+                        : Icons.check_circle,
+                    size: 18,
+                    color: mine
+                        ? t.colorScheme.primary
+                        : t.colorScheme.onSurfaceVariant),
                 const SizedBox(width: 6),
               ],
               Expanded(
@@ -219,8 +334,9 @@ class _Bar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontWeight: mine ? FontWeight.w600 : null))),
-              Text('${(share * 100).round()}%',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (percent)
+                Text('${(share * 100).round()}%',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
             ]),
           ),
         ]),
@@ -237,6 +353,8 @@ Future<bool> askPoll(BuildContext context, Store store, MyRole r) async {
     TextEditingController(text: 'No')
   ];
   var hours = 24;
+  var results = PollResults.live;
+  var multi = false;
   const lengths = {3: '3 hours', 24: '1 day', 72: '3 days', 168: '1 week'};
   final ok = await showModalBottomSheet<bool>(
     context: context,
@@ -296,7 +414,26 @@ Future<bool> askPoll(BuildContext context, Store store, MyRole r) async {
                     selected: lengths.keys.toList().indexOf(hours),
                     onChanged: (i) =>
                         set(() => hours = lengths.keys.toList()[i])),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                const FieldLabel('Who sees the votes'),
+                Segmented(
+                    options: [for (final r in PollResults.values) r.label],
+                    selected: results.index,
+                    onChanged: (i) =>
+                        set(() => results = PollResults.values[i])),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(results.about,
+                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Let people pick more than one'),
+                  value: multi,
+                  onChanged: (v) => set(() => multi = v),
+                ),
+                const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
                   child: FilledButton.icon(
@@ -336,7 +473,9 @@ Future<bool> askPoll(BuildContext context, Store store, MyRole r) async {
         for (final a in answers)
           if (a.text.trim().isNotEmpty) a.text.trim()
       ],
-      hours);
+      hours,
+      results: results,
+      multi: multi);
   try {
     await pullPolls(store.prefs);
     pollsVersion.value++;
@@ -344,10 +483,11 @@ Future<bool> askPoll(BuildContext context, Store store, MyRole r) async {
   return true;
 }
 
-/// Small note for poll results in the role screen.
-String pollSummary(Poll p) => p.total == 0
+/// Small note for poll results in the role screen (its maker always sees
+/// the votes).
+String pollSummary(Poll p) => p.voters == 0
     ? 'No votes yet'
     : [
         for (final (i, o) in p.options.indexed)
-          '$o ${i < p.votes.length ? p.votes[i] : 0}'
+          '$o ${i < (p.votes?.length ?? 0) ? p.votes![i] : 0}'
       ].join(' · ');

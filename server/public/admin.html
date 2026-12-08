@@ -309,7 +309,7 @@
     </section>
 
     <section data-view="polls" hidden>
-      <div class="head"><h1>Polls</h1><p>A question with 2 to 6 answers. Phones get a notification and vote in the app (0.8.21 or newer); one vote per phone, which can be changed while the poll is open. CRs and secretaries can make polls from the app too.</p></div>
+      <div class="head"><h1>Polls</h1><p>A question with 2 to 6 answers. Phones get a notification and vote in the app; one vote per phone, which can be changed while the poll is open. CRs and secretaries can make polls from the app too. Polls with hidden results or several answers reach only the new app (1.0 or newer).</p></div>
       <div class="stack">
         <div class="card">
           <h2>New poll</h2>
@@ -317,9 +317,15 @@
             <label class="f">Question<input id="plQ" maxlength="140" placeholder="For example: Shift Friday's class to Saturday?"></label>
             <label class="f">Answers, one per line<textarea id="plOpts" rows="3"></textarea></label>
             <div class="row">
-              <label class="f">Send to<select id="plTo"><option value="">Everyone</option><option value="batch" id="plToBatch">This batch</option></select></label>
+              <label class="f">Send to<select id="plTo"><option value="">Everyone</option><option value="batch" id="plToBatch">This batch</option><option value="me">Only my phone (preview)</option></select></label>
+              <label class="f">Who sees the votes<select id="plRes"><option value="live">Everyone, as they come in</option><option value="after">Everyone, once it closes</option><option value="hidden">Only me (hidden)</option></select></label>
               <label class="f">Open for<select id="plHours"><option value="3">3 hours</option><option value="24" selected>1 day</option><option value="72">3 days</option><option value="168">1 week</option></select></label>
+              <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="plMulti" style="width:auto"> More than one answer</label>
+              <label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="plQuiet" style="width:auto"> No notification</label>
               <button id="plGo" type="button" class="go">Send poll</button>
+            </div>
+            <div class="row" id="plMeRow" hidden>
+              <label class="f">My phone's Support ID (Crony → Settings → Troubleshooting)<input id="plMe" maxlength="16" placeholder="16 letters and numbers" autocapitalize="none" spellcheck="false"></label>
             </div>
           </div>
           <div id="plMsg"></div>
@@ -1075,9 +1081,16 @@ async function plDraw() {
   let j; try { const r = await fetch('/api/polls?all=1'); if (r.status === 401) return lock(''); j = await r.json(); } catch (e) { return; }
   const rows = j.polls || [];
   $('nPolls').textContent = rows.filter((p) => p.open).length || '';
-  $('plList').innerHTML = table(['When', 'To', 'Question and votes', ''], rows.map((p) => `<tr><td>${when(p.created)}<span class="s">${p.open ? 'Open until ' + when(p.closes) : 'Closed'}</span></td><td>${esc(p.batch || 'everyone')}${p.from ? `<span class="s">by ${esc(p.from)}</span>` : ''}</td>
-    <td><b>${esc(p.question)}</b>${p.options.map((o, i) => `<span class="s">${esc(o)}: <b>${p.votes[i]}</b>${p.total ? ' (' + Math.round(p.votes[i] * 100 / p.total) + '%)' : ''}</span>`).join('')}<span class="s">${p.total} ${p.total === 1 ? 'vote' : 'votes'}</span></td>
-    <td class="act">${p.open ? `<button class="sm" type="button" data-plclose="${p.id}">Close</button> ` : ''}<button class="sm" type="button" data-pldel="${p.id}">Delete</button></td></tr>`).join(''), 'No polls in the last two weeks.');
+  const RES = { live: 'Everyone sees votes', after: 'Votes shown when it closes', hidden: 'Votes hidden (only you)' };
+  $('plList').innerHTML = table(['When', 'To', 'Question and votes', 'Who sees the votes', ''], rows.map((p) => { const base = p.multi ? p.voters : p.total; return `<tr><td>${when(p.created)}<span class="s">${p.open ? 'Open until ' + when(p.closes) : 'Closed'}</span></td><td>${p.users && p.users.length ? 'only ' + p.users.length + ' phone' + (p.users.length === 1 ? '' : 's') : esc(p.batch || 'everyone')}${p.from ? `<span class="s">by ${esc(p.from)}</span>` : ''}</td>
+    <td><b>${esc(p.question)}</b>${p.multi ? '<span class="s">several answers allowed</span>' : ''}${p.options.map((o, i) => `<span class="s">${esc(o)}: <b>${p.votes[i]}</b>${base ? ' (' + Math.round(p.votes[i] * 100 / base) + '%)' : ''}</span>`).join('')}<span class="s">${p.voters} ${p.voters === 1 ? 'person' : 'people'} voted</span></td>
+    <td><select data-plres="${p.id}">${Object.entries(RES).map(([k, v]) => `<option value="${k}"${k === p.results ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+    <td class="act">${p.open ? `<button class="sm" type="button" data-plclose="${p.id}">Close</button> ` : ''}<button class="sm" type="button" data-pldel="${p.id}">Delete</button></td></tr>`; }).join(''), 'No polls in the last two weeks.');
+  document.querySelectorAll('[data-plres]').forEach((sel) => sel.onchange = async () => {
+    sel.disabled = true;
+    await fetch('/api/polls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'results', poll: Number(sel.dataset.plres), results: sel.value }) });
+    plDraw();
+  });
   document.querySelectorAll('[data-plclose]').forEach((b) => b.onclick = async () => {
     b.disabled = true; await fetch('/api/polls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'close', poll: Number(b.dataset.plclose) }) }); plDraw();
   });
@@ -1086,21 +1099,28 @@ async function plDraw() {
     b.disabled = true; await fetch('/api/polls?id=' + b.dataset.pldel, { method: 'DELETE' }); plDraw();
   });
 }
+$('plTo').onchange = () => { $('plMeRow').hidden = $('plTo').value !== 'me'; if (!$('plMe').value) $('plMe').value = store.get('admin.phone') || ''; };
 $('plGo').onclick = async () => {
   const question = $('plQ').value.trim(), options = $('plOpts').value.split('\n').map((x) => x.trim()).filter(Boolean);
   if (!question) return say('plMsg', 'Write the question.', 'bad');
   if (options.length < 2 || options.length > 6) return say('plMsg', 'Give 2 to 6 answers, one per line.', 'bad');
-  if ($('plTo').value && !needBatch('plMsg')) return;
-  const to = $('plTo').value ? batch() : '';
-  if (!confirm(`Send this poll to ${to || 'everyone'}? Phones get a notification.`)) return;
+  const me = $('plMe').value.trim().toLowerCase();
+  if ($('plTo').value === 'me' && !/^[0-9a-f]{16}$/.test(me)) return say('plMsg', 'Type your phone\'s Support ID: 16 letters and numbers.', 'bad');
+  if ($('plTo').value === 'batch' && !needBatch('plMsg')) return;
+  const to = $('plTo').value === 'batch' ? batch() : '';
+  const quiet = $('plQuiet').checked;
+  const label = $('plTo').value === 'me' ? 'only your phone' : to || 'everyone';
+  if (!confirm(`Send this poll to ${label}?${quiet ? ' No notification goes out.' : ' Phones get a notification.'}`)) return;
+  if ($('plTo').value === 'me') store.set('admin.phone', me);
   $('plGo').disabled = true;
   try {
-    const r = await fetch('/api/polls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', question, options, batch: to, hours: Number($('plHours').value) }) });
+    const r = await fetch('/api/polls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', question, options, batch: to, hours: Number($('plHours').value),
+      results: $('plRes').value, multi: $('plMulti').checked, quiet, users: $('plTo').value === 'me' ? [me] : [] }) });
     if (r.status === 401) return lock('');
     const j = await r.json();
     if (!r.ok) return say('plMsg', j.error || 'The server refused it.', 'bad');
     $('plQ').value = ''; $('plOpts').value = '';
-    say('plMsg', 'Poll sent.' + (j.pushed && j.pushed.ok ? '' : ' Push did not go out; phones see it at their next check.'), 'ok'); plDraw();
+    say('plMsg', 'Poll sent.' + (quiet || (j.pushed && j.pushed.ok) ? '' : ' Push did not go out; phones see it at their next check.'), 'ok'); plDraw();
   } catch (e) { say('plMsg', 'Could not reach the server.', 'bad'); }
   finally { $('plGo').disabled = false; }
 };

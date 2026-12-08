@@ -1069,22 +1069,37 @@ class _RoleScreenState extends State<RoleScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: Text(
-                        '${pollWhen(p, now)} · ${p.total} ${p.total == 1 ? 'vote' : 'votes'}\n${pollSummary(p)}'),
+                        '${pollWhen(p, now)} · ${p.voters} voted · votes ${p.results == PollResults.live ? 'shown' : p.results == PollResults.after ? 'shown when it closes' : 'only you see'}\n${pollSummary(p)}'),
                     isThreeLine: true,
-                    trailing: p.open
-                        ? TextButton(
-                            onPressed: busy
-                                ? null
-                                : () async {
-                                    try {
-                                      await closePoll(store.prefs, p.id);
-                                      await load();
-                                    } catch (e) {
-                                      say('$e'.replaceFirst('Exception: ', ''));
-                                    }
-                                  },
-                            child: const Text('Close'))
-                        : null,
+                    trailing: PopupMenuButton<String>(
+                      enabled: !busy,
+                      tooltip: 'Poll options',
+                      onSelected: (v) async {
+                        try {
+                          if (v == 'close') {
+                            await closePoll(store.prefs, p.id);
+                          } else {
+                            await setPollResults(
+                                store.prefs, p.id, PollResults.of(v));
+                          }
+                          await load();
+                        } catch (e) {
+                          say('$e'.replaceFirst('Exception: ', ''));
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        for (final r in PollResults.values)
+                          CheckedPopupMenuItem(
+                              value: r.name,
+                              checked: p.results == r,
+                              child: Text(r.about.replaceFirst(
+                                  'Only you see', 'Only I see'))),
+                        if (p.open) const PopupMenuDivider(),
+                        if (p.open)
+                          const PopupMenuItem(
+                              value: 'close', child: Text('Close the poll')),
+                      ],
+                    ),
                   ),
                 for (final x in added)
                   ListTile(

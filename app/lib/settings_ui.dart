@@ -9,6 +9,7 @@ import 'crony_ui.dart';
 import 'health.dart';
 import 'leave_ui.dart';
 import 'log.dart';
+import 'moodle_ui.dart';
 import 'notify.dart';
 import 'site.dart';
 import 'theme.dart';
@@ -320,6 +321,23 @@ class _SettingsScreenState extends State<SettingsScreen>
               if (!v) await store.prefs.remove('log_q');
               if (mounted) setState(() {});
             }),
+          ]),
+          const SectionTitle('Ideas'),
+          group([
+            ListTile(
+              leading: const IconTile(Icons.lightbulb_outline),
+              title: const Text('Suggest a feature'),
+              subtitle: const Text(
+                  'Something Crony should add or fix. We read every one'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => WebPage(
+                          title: 'Suggest a feature',
+                          url:
+                              '$apiBase/ideas?user=${installId(store.prefs)}'))),
+            ),
           ]),
           const SectionTitle('Help and testing'),
           TiltCard(
