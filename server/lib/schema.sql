@@ -202,3 +202,16 @@ CREATE TABLE IF NOT EXISTS free_shares (
   busy    jsonb NOT NULL,               -- [{d, s, e}]
   updated timestamptz NOT NULL DEFAULT now()
 );
+
+-- Ideas and problems students send from /ideas or the app (api/ideas.js).
+-- sender is the install id or a hash of the address, for the daily limit.
+CREATE TABLE IF NOT EXISTS ideas (
+  id      bigserial PRIMARY KEY,
+  body    text NOT NULL,
+  area    text NOT NULL DEFAULT '',
+  name    text NOT NULL DEFAULT '',
+  user_id text NOT NULL DEFAULT '',
+  sender  text NOT NULL DEFAULT '',
+  done    boolean NOT NULL DEFAULT false,
+  created timestamptz NOT NULL DEFAULT now()
+);

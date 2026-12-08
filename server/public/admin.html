@@ -206,6 +206,7 @@
       <a href="#notify" data-v="notify">Notifications <small id="nNotify"></small></a>
       <a href="#cancel" data-v="cancel">Cancel a class</a>
       <a href="#polls" data-v="polls">Polls <small id="nPolls"></small></a>
+      <a href="#ideas" data-v="ideas">Ideas from students <small id="nIdeas"></small></a>
       <a href="#roles" data-v="roles">People who can post <small id="nRoles"></small></a>
       <a href="#uploads" data-v="uploads">Files from secretaries <small id="nUploads"></small></a>
       <div class="sep"></div>
@@ -323,6 +324,12 @@
         </div>
         <div><h2>Last two weeks</h2><div id="plList"></div></div>
       </div>
+    </section>
+
+    <section data-view="ideas" hidden>
+      <div class="head"><h1>Ideas from students</h1><p>What students sent from crony.ramyaventures.in/ideas (and, from the next update, the app). Tick one off when it is handled.</p></div>
+      <div class="row" style="margin-bottom:14px"><label class="f">Show<select id="idShow"><option value="open">Not done yet</option><option value="all">All</option></select></label></div>
+      <div id="idList"></div>
     </section>
 
     <section data-view="uploads" hidden>
@@ -1082,6 +1089,25 @@ $('plGo').onclick = async () => {
   finally { $('plGo').disabled = false; }
 };
 
+// ---- ideas from students
+async function idDraw() {
+  let j; try { const r = await fetch('/api/ideas'); if (r.status === 401) return lock(''); j = await r.json(); } catch (e) { return; }
+  const all = j.ideas || [], rows = $('idShow').value === 'all' ? all : all.filter((i) => !i.done);
+  $('nIdeas').textContent = all.filter((i) => !i.done).length || '';
+  const who = (i) => [i.name, i.user_name && i.user_name !== i.name ? i.user_name : '', i.user_roll].filter(Boolean).map(esc).join(' · ') || '<span class="dim">no name</span>';
+  $('idList').innerHTML = table(['When', 'About', 'Idea', 'From', ''], rows.map((i) => `<tr><td>${when(i.created)}</td><td>${esc(i.area || '-')}</td>
+    <td style="white-space:pre-wrap">${esc(i.body)}</td><td>${who(i)}</td>
+    <td class="act"><button class="sm" type="button" data-iddone="${i.id}" data-to="${!i.done}">${i.done ? 'Done ✓' : 'Mark done'}</button> <button class="sm" type="button" data-iddel="${i.id}">Delete</button></td></tr>`).join(''), 'Nothing here yet.');
+  document.querySelectorAll('[data-iddone]').forEach((b) => b.onclick = async () => {
+    b.disabled = true; await fetch('/api/ideas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'done', id: Number(b.dataset.iddone), done: b.dataset.to === 'true' }) }); idDraw();
+  });
+  document.querySelectorAll('[data-iddel]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Delete this idea?')) return;
+    b.disabled = true; await fetch('/api/ideas?id=' + b.dataset.iddel, { method: 'DELETE' }); idDraw();
+  });
+}
+$('idShow').onchange = idDraw;
+
 // ---- files from secretaries
 async function upDraw() {
   let j; try { const r = await fetch('/api/uploads'); if (r.status === 401) return lock(''); j = await r.json(); } catch (e) { return; }
@@ -1134,7 +1160,7 @@ $('batch').onchange = () => {
 };
 
 // ---- loading and views
-const VIEWS = ['overview', 'people', 'user', 'notify', 'cancel', 'polls', 'roles', 'uploads', 'timetable', 'calendar', 'exams', 'menu', 'faculty'];
+const VIEWS = ['overview', 'people', 'user', 'notify', 'cancel', 'polls', 'ideas', 'roles', 'uploads', 'timetable', 'calendar', 'exams', 'menu', 'faculty'];
 function route() {
   const [v, arg] = location.hash.slice(1).split('/');
   view = VIEWS.includes(v) ? v : 'overview';
@@ -1152,7 +1178,7 @@ async function load() {
     $('login').hidden = true; $('app').hidden = false;
     batchFill();
     $('nPeople').textContent = data.totals.users;
-    drawOverview(); drawPeople(); ttDraw(); acDraw(); mnDraw(); exDraw(); ntDraw(); cnDraw(); rlDraw(); plDraw(); upDraw(); fcDraw();
+    drawOverview(); drawPeople(); ttDraw(); acDraw(); mnDraw(); exDraw(); ntDraw(); cnDraw(); rlDraw(); plDraw(); idDraw(); upDraw(); fcDraw();
     $('stamp').textContent = 'Loaded ' + when(new Date());
     if (view === 'user') route();
   } catch (e) { if (e.message !== 'locked') $('stamp').textContent = e.message; }

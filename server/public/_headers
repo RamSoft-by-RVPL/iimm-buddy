@@ -24,3 +24,13 @@
 /leave.html
   X-Robots-Tag: noindex
   Referrer-Policy: no-referrer
+
+/ideas
+  Referrer-Policy: no-referrer
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'
+
+/ideas.html
+  Referrer-Policy: no-referrer
+  Cache-Control: public, max-age=0, must-revalidate
+  Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'

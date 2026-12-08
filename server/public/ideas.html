@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crony · Send an idea</title>
+<meta name="description" content="Tell us what Crony should add or fix.">
+<meta name="theme-color" content="#EC6989">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon.png" type="image/png">
+<link rel="preload" href="/fonts/Schoolbell-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: Geist; src: url(/fonts/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: Geist; src: url(/fonts/Geist-Medium.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+  @font-face { font-family: Geist; src: url(/fonts/Geist-SemiBold.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+  @font-face { font-family: Schoolbell; src: url(/fonts/Schoolbell-Regular.woff2) format('woff2'); font-display: swap; }
+
+  /* The app's colours (lib/theme.dart), as on the home page. */
+  :root {
+    --pink: #EC6989; --lemon: #FAE474; --edge: #1A1113;
+    --surface: #FFD3E0; --card: #FFF5F8; --chip: #FFBFD2;
+    --ink: #1A1113; --ink2: #5E2E3C; --on-pink: #1A1113; --bad: #B3261E;
+    --line: 2px solid var(--edge); --hard: 3px 4px 0 var(--edge);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --surface: #1C0E14; --card: #2A1720; --chip: #3A1F2B; --ink: #FCEAF0; --ink2: #D8A9B9; --edge: #000; --bad: #FF8A80; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; background: var(--surface); color: var(--ink);
+         font: 400 17px/1.55 Geist, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  .hand { font-family: Schoolbell, "Comic Sans MS", cursive; font-weight: 400; }
+  header { background: var(--pink); color: var(--on-pink); border-bottom: var(--line); }
+  header .in { max-width: 620px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 10px; }
+  header a { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-size: 30px; }
+  header img { width: 38px; height: 38px; }
+  main { max-width: 620px; margin: 0 auto; padding: 30px 20px 60px; }
+  h1 { font-size: 40px; line-height: 1.05; margin: 0 0 8px; }
+  .sub { color: var(--ink2); margin: 0 0 24px; }
+  .card { background: var(--card); border: var(--line); border-radius: 22px; box-shadow: var(--hard); padding: 20px; }
+  .k { display: block; font: 600 12px/1 Geist, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); margin: 0 0 10px; }
+  .k + .k, .gap { margin-top: 22px; }
+  textarea, input[type=text] { width: 100%; font: inherit; color: var(--ink); background: var(--surface);
+         border: var(--line); border-radius: 16px; padding: 12px 14px; outline: none; }
+  textarea { min-height: 140px; resize: vertical; }
+  textarea:focus, input[type=text]:focus { box-shadow: 0 0 0 3px var(--lemon); }
+  .count { text-align: right; font-size: 13px; color: var(--ink2); margin-top: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips label { position: relative; }
+  .chips input { position: absolute; opacity: 0; inset: 0; }
+  .chips span { display: inline-block; font-weight: 500; font-size: 15px; padding: 7px 14px; border-radius: 999px;
+         border: var(--line); background: var(--chip); cursor: pointer; transition: transform .12s, background .12s; }
+  .chips input:checked + span { background: var(--lemon); box-shadow: 2px 3px 0 var(--edge); transform: translate(-1px, -1px); }
+  .chips input:focus-visible + span { outline: 3px solid var(--pink); outline-offset: 2px; }
+  .hint { font-size: 14px; color: var(--ink2); margin: 6px 0 0; }
+  .btn { display: block; width: 100%; margin-top: 24px; cursor: pointer; font-family: Schoolbell, cursive; font-size: 24px; line-height: 1;
+         color: var(--on-pink); background: var(--lemon); border: var(--line); border-radius: 999px; padding: 15px 20px 14px;
+         box-shadow: var(--hard); transition: transform .12s, box-shadow .12s; }
+  .btn:active { transform: translate(3px, 4px); box-shadow: 0 0 0 var(--edge); }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .err { color: var(--bad); font-weight: 500; margin: 12px 0 0; min-height: 1em; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .done { text-align: center; padding: 34px 20px; }
+  .done img { width: 120px; height: 120px; margin: 0 auto 14px; animation: hop .9s ease-out; }
+  .done h2 { font-size: 36px; margin: 0 0 6px; }
+  .done p { color: var(--ink2); margin: 0 0 20px; }
+  .done button { font: 500 16px Geist, sans-serif; background: none; color: var(--ink); border: var(--line); border-radius: 999px; padding: 9px 18px; cursor: pointer; }
+  @keyframes hop { 0% { transform: translateY(20px) scale(.8); opacity: 0; } 60% { transform: translateY(-10px) rotate(-6deg); opacity: 1; } 100% { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .done img { animation: none; } .chips span, .btn { transition: none; } }
+</style>
+</head>
+<body>
+<header><div class="in"><a class="hand" href="/"><img src="/img/crony.svg" alt="" width="38" height="38">Crony</a></div></header>
+<main>
+  <h1 class="hand">What should Crony add or fix?</h1>
+  <p class="sub">A feature you want, something that annoys you, or something broken. We read every one.</p>
+
+  <form class="card" id="f" novalidate>
+    <label class="k" for="text">Your idea</label>
+    <textarea id="text" maxlength="1000" placeholder="For example: show my CGPA next to attendance" required></textarea>
+    <div class="count" id="count">0 / 1000</div>
+
+    <span class="k gap" id="areaK">It's about</span>
+    <div class="chips" role="radiogroup" aria-labelledby="areaK">
+      <label><input type="radio" name="area" value="New feature" checked><span>New feature</span></label>
+      <label><input type="radio" name="area" value="Something broken"><span>Something broken</span></label>
+      <label><input type="radio" name="area" value="Design"><span>Design</span></label>
+      <label><input type="radio" name="area" value="Attendance"><span>Attendance</span></label>
+      <label><input type="radio" name="area" value="Timetable"><span>Timetable</span></label>
+      <label><input type="radio" name="area" value="Moodle"><span>Moodle</span></label>
+      <label><input type="radio" name="area" value="Mess"><span>Mess</span></label>
+      <label><input type="radio" name="area" value="Notifications"><span>Notifications</span></label>
+      <label><input type="radio" name="area" value="Other"><span>Other</span></label>
+    </div>
+
+    <label class="k gap" for="name">Name or roll number <span style="text-transform:none;letter-spacing:0;font-weight:400">(optional)</span></label>
+    <input type="text" id="name" maxlength="60" autocomplete="name">
+    <p class="hint">Only if you want us to ask you about it.</p>
+
+    <div class="hp" aria-hidden="true"><label>Website <input type="text" id="website" tabindex="-1" autocomplete="off"></label></div>
+
+    <button class="btn" type="submit" id="go">Send idea</button>
+    <p class="err" id="err" role="alert"></p>
+  </form>
+
+  <div class="card done" id="thanks" hidden>
+    <img src="/img/crony.svg" alt="">
+    <h2 class="hand">Got it, thanks!</h2>
+    <p>Your idea is with the Crony team.</p>
+    <button type="button" id="again">Send another</button>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  // From the app later: /ideas?user=<install id> ties the idea to the phone.
+  const user = /^[0-9a-f]{16}$/.test(new URLSearchParams(location.search).get('user') || '') ? new URLSearchParams(location.search).get('user') : '';
+  $('text').oninput = () => { $('count').textContent = $('text').value.length + ' / 1000'; };
+  $('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const text = $('text').value.trim();
+    if (text.length < 3) { $('err').textContent = 'Write your idea first.'; $('text').focus(); return; }
+    $('err').textContent = ''; $('go').disabled = true; $('go').textContent = 'Sending...';
+    try {
+      const r = await fetch('/api/ideas', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, area: (document.querySelector('[name=area]:checked') || {}).value || '', name: $('name').value.trim(), user, website: $('website').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Could not send it. Try again.');
+      $('f').hidden = true; $('thanks').hidden = false; window.scrollTo(0, 0);
+    } catch (err) {
+      $('err').textContent = err.message === 'Failed to fetch' ? 'No internet? Could not send it.' : err.message;
+    } finally { $('go').disabled = false; $('go').textContent = 'Send idea'; }
+  };
+  $('again').onclick = () => { $('text').value = ''; $('count').textContent = '0 / 1000'; $('thanks').hidden = true; $('f').hidden = false; $('text').focus(); };
+</script>
+</body>
+</html>
