@@ -9,6 +9,7 @@ import 'theme.dart';
 import 'ui_common.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'usage.dart';
 
 /// Add or change one exam or quiz. Returns true when something was saved.
 Future<bool> editExam(BuildContext context, Store store, Snapshot snap,
@@ -263,12 +264,12 @@ class ExamsCard extends StatelessWidget {
                                         : t.colorScheme.primary)),
                             const SizedBox(height: 4),
                             Text(_name(coming.first),
-                                style: const TextStyle(
-                                    fontFamily: 'Schoolbell',
-                                    fontSize: 21,
+                                style: TextStyle(
+                                    fontFamily: Brand.titleFont,
+                                    fontSize: Brand.sized(21),
                                     height: 1.2,
-                                    fontWeight: FontWeight.w400,
-                                    letterSpacing: 0)),
+                                    fontWeight: Brand.titleWeight,
+                                    letterSpacing: Brand.titleSpacing)),
                             const SizedBox(height: 4),
                             Text(
                                 '${fmtDate(coming.first.at)} · ${_where(coming.first)}',
@@ -393,11 +394,11 @@ class _DayCol extends StatelessWidget {
                 color: color ?? t.colorScheme.onSurfaceVariant)),
         Text('${d.day}',
             style: TextStyle(
-                fontFamily: 'Schoolbell',
-                fontSize: 26,
+                fontFamily: Brand.titleFont,
+                fontSize: Brand.sized(26),
                 height: 1.15,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 0,
+                fontWeight: Brand.titleWeight,
+                letterSpacing: Brand.titleSpacing,
                 color: color ?? t.colorScheme.onSurface)),
       ]),
     );
@@ -415,6 +416,12 @@ class _ExamsScreen extends StatefulWidget {
 }
 
 class _ExamsScreenState extends State<_ExamsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    countScreen(widget.store.prefs, 'exams');
+  }
+
   Future<void> _edit([Exam? e]) async {
     if (await editExam(context, widget.store, widget.snap, exam: e)) {
       setState(() {});
@@ -473,23 +480,23 @@ class _ExamsScreenState extends State<_ExamsScreen> {
                             children: [
                               Text(
                                   'NEXT · ${countdown(first.at, now).toUpperCase()}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w600,
                                       letterSpacing: 0.8,
                                       color: Brand.onPink)),
                               const SizedBox(height: 8),
                               Text(_name(first),
-                                  style: const TextStyle(
-                                      fontFamily: 'Schoolbell',
-                                      fontSize: 31,
+                                  style: TextStyle(
+                                      fontFamily: Brand.titleFont,
+                                      fontSize: Brand.sized(31),
                                       height: 1.15,
-                                      fontWeight: FontWeight.w400,
-                                      letterSpacing: 0,
+                                      fontWeight: Brand.titleWeight,
+                                      letterSpacing: Brand.titleSpacing,
                                       color: Brand.onPink)),
                               const SizedBox(height: 12),
                               Text(fmtDate(first.at),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w600,
                                       color: Brand.onPink)),

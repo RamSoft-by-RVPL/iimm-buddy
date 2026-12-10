@@ -209,6 +209,7 @@
       <a href="#cancel" data-v="cancel">Cancel a class</a>
       <a href="#polls" data-v="polls">Polls <small id="nPolls"></small></a>
       <a href="#ideas" data-v="ideas">Ideas from students <small id="nIdeas"></small></a>
+      <a href="#usage" data-v="usage">Screens used</a>
       <a href="#roles" data-v="roles">People who can post <small id="nRoles"></small></a>
       <a href="#uploads" data-v="uploads">Files from secretaries <small id="nUploads"></small></a>
       <div class="sep"></div>
@@ -338,6 +339,14 @@
       <div class="head"><h1>Ideas from students</h1><p>What students sent from crony.ramyaventures.in/ideas (and, from the next update, the app). Tick one off when it is handled.</p></div>
       <div class="row" style="margin-bottom:14px"><label class="f">Show<select id="idShow"><option value="open">Not done yet</option><option value="all">All</option></select></label></div>
       <div id="idList"></div>
+    </section>
+
+    <section data-view="usage" hidden>
+      <div class="head"><h1>Screens used</h1><p>How many phones opened each screen, and how often. Each phone sends a day's numbers the day after, with no name, roll number or phone id, so this cannot be traced to a student. Phones with "Send diagnostics" off are not counted.</p></div>
+      <div class="row" style="margin-bottom:14px"><label class="f">Over<select id="usDays"><option value="7">The last 7 days</option><option value="30">The last 30 days</option></select></label></div>
+      <div id="usTotal"></div>
+      <h2 style="margin-top:22px">Day by day</h2>
+      <div id="usDaily"></div>
     </section>
 
     <section data-view="uploads" hidden>
@@ -1125,6 +1134,32 @@ $('plGo').onclick = async () => {
   finally { $('plGo').disabled = false; }
 };
 
+// ---- screens used
+const US_NAMES = { today: 'Today', register: 'Register', timetable: 'Timetable', leave: 'Leave', moodle: 'Moodle', menu: 'Mess menu', exams: 'Exams', friends: "Friends' free time", inbox: 'Notifications list', absences: 'Absences log', moodle_course: 'A Moodle course', post: 'Post as CR or secretary', settings: 'Settings', look: 'Look (colours and font)' };
+let usage = null;
+async function usDraw() {
+  if (!usage) {
+    try { const r = await fetch('/api/usage'); if (r.status === 401) return lock(''); usage = await r.json(); } catch (e) { return; }
+  }
+  const days = Number($('usDays').value);
+  const since = new Date(Date.now() + 5.5 * 3600e3 - days * 86400e3).toISOString().slice(0, 10);
+  const rows = (usage.usage || []).filter((x) => x.d >= since);
+  const dates = [...new Set(rows.map((x) => x.d))].sort().reverse();
+  const per = (usage.screens || []).map((s) => {
+    const mine = rows.filter((x) => x.screen === s);
+    const opens = mine.reduce((a, x) => a + x.opens, 0), phoneDays = mine.reduce((a, x) => a + x.phones, 0);
+    return { s, opens, most: Math.max(0, ...mine.map((x) => x.phones)), avg: dates.length ? phoneDays / dates.length : 0 };
+  }).sort((x, y) => y.opens - x.opens);
+  $('usTotal').innerHTML = table(['Screen', 'Opens', 'Phones on an average day', 'Most phones in a day'],
+    dates.length ? per.map((p) => `<tr><td>${esc(US_NAMES[p.s] || p.s)}</td><td>${p.opens}</td><td>${p.avg ? p.avg.toFixed(1) : '<span class="dim">0</span>'}</td><td>${p.most || '<span class="dim">0</span>'}</td></tr>`).join('') : '',
+    'No numbers yet. They start a day after phones get the update that counts screens.');
+  const cell = (d, s) => { const x = rows.find((r) => r.d === d && r.screen === s); return x ? `${x.phones}` : '<span class="dim">0</span>'; };
+  $('usDaily').innerHTML = table(['Day', ...per.map((p) => esc(US_NAMES[p.s] || p.s))],
+    dates.map((d) => `<tr><td style="white-space:nowrap">${new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</td>${per.map((p) => `<td>${cell(d, p.s)}</td>`).join('')}</tr>`).join(''),
+    'Phones that opened each screen on each day.', true);
+}
+$('usDays').onchange = usDraw;
+
 // ---- ideas from students
 async function idDraw() {
   let j; try { const r = await fetch('/api/ideas'); if (r.status === 401) return lock(''); j = await r.json(); } catch (e) { return; }
@@ -1196,7 +1231,7 @@ $('batch').onchange = () => {
 };
 
 // ---- loading and views
-const VIEWS = ['overview', 'people', 'user', 'notify', 'cancel', 'polls', 'ideas', 'roles', 'uploads', 'timetable', 'calendar', 'exams', 'menu', 'faculty'];
+const VIEWS = ['overview', 'people', 'user', 'notify', 'cancel', 'polls', 'ideas', 'usage', 'roles', 'uploads', 'timetable', 'calendar', 'exams', 'menu', 'faculty'];
 function route() {
   const [v, arg] = location.hash.slice(1).split('/');
   view = VIEWS.includes(v) ? v : 'overview';
@@ -1214,7 +1249,7 @@ async function load() {
     $('login').hidden = true; $('app').hidden = false;
     batchFill();
     $('nPeople').textContent = data.totals.users;
-    drawOverview(); drawPeople(); ttDraw(); acDraw(); mnDraw(); exDraw(); ntDraw(); cnDraw(); rlDraw(); plDraw(); idDraw(); upDraw(); fcDraw();
+    drawOverview(); drawPeople(); ttDraw(); acDraw(); mnDraw(); exDraw(); ntDraw(); cnDraw(); rlDraw(); plDraw(); idDraw(); usDraw(); upDraw(); fcDraw();
     $('stamp').textContent = 'Loaded ' + when(new Date());
     if (view === 'user') route();
   } catch (e) { if (e.message !== 'locked') $('stamp').textContent = e.message; }

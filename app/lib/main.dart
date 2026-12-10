@@ -13,7 +13,6 @@ import 'exams_ui.dart';
 import 'free.dart';
 import 'free_ui.dart';
 import 'faculty.dart';
-import 'gate_mail_ui.dart';
 import 'polls_ui.dart';
 import 'role_ui.dart';
 import 'my_reminders.dart';
@@ -23,6 +22,7 @@ import 'inbox_ui.dart';
 import 'leave.dart';
 import 'leave_ui.dart';
 import 'log.dart';
+import 'looks.dart';
 import 'mascot.dart';
 import 'menu_ui.dart';
 import 'moodle.dart';
@@ -31,6 +31,7 @@ import 'motion.dart';
 import 'notify.dart';
 import 'plan_ui.dart';
 import 'push.dart';
+import 'rate.dart';
 import 'session.dart';
 import 'settings_ui.dart';
 import 'theme.dart';
@@ -41,11 +42,14 @@ import 'timetable_ui.dart';
 import 'ui_common.dart';
 import 'update.dart';
 import 'too_old_ui.dart';
+import 'usage.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = Store(await SharedPreferences.getInstance());
   teacherDirectory = decodeTeachers(store.prefs.getString('faculty'));
+  applyLooks(store.prefs);
+  unawaited(phoneColors().then((c) => savePhoneColors(store.prefs, c)));
   final session = Session();
   try {
     await initNotifications();
@@ -60,7 +64,7 @@ Future<void> main() async {
       moodle: Moodle(store.prefs, onScreen: session.ensureMoodle)));
 }
 
-class AttendanceApp extends StatelessWidget {
+class AttendanceApp extends StatefulWidget {
   const AttendanceApp(
       {super.key,
       required this.store,
@@ -71,13 +75,40 @@ class AttendanceApp extends StatelessWidget {
   final Session session;
 
   @override
+  State<AttendanceApp> createState() => _AttendanceAppState();
+}
+
+class _AttendanceAppState extends State<AttendanceApp> {
+  @override
+  void initState() {
+    super.initState();
+    lookChanged.addListener(_relook);
+  }
+
+  @override
+  void dispose() {
+    lookChanged.removeListener(_relook);
+    super.dispose();
+  }
+
+  /// A new look or font: every screen that is open is built and painted
+  /// again, since most of them read the colours without asking the theme.
+  void _relook() {
+    if (!mounted) return;
+    setState(() {});
+    redrawEverything();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Crony',
       debugShowCheckedModeBanner: false,
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),
-      home: Root(store: store, session: session, moodle: moodle),
+      themeMode: currentMode,
+      home: Root(
+          store: widget.store, session: widget.session, moodle: widget.moodle),
     );
   }
 }
@@ -126,6 +157,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     snap = store.cached;
+    if (snap != null) noteDayUsed(store.prefs);
     session.addListener(_onSession);
     pushArrived.addListener(_onPush);
     refresh();
@@ -211,7 +243,24 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leaving with the sign-in unfinished: note where, to learn why people
+    // do not get through.
+    if (state == AppLifecycleState.paused &&
+        session.state == SessionState.needsLogin &&
+        store.prefs.getBool('setup_done') == true) {
+      logEvent(
+          store.prefs,
+          'login_left',
+          session.loadError ??
+              (session.where.isEmpty ? 'no page' : session.where));
+      unawaited(flushLogs(store.prefs, force: true));
+    }
     if (state != AppLifecycleState.resumed) return;
+    // Coming back to the app shows the tab it was left on.
+    if (session.state != SessionState.needsLogin) {
+      countScreen(store.prefs, tabScreens[tab]);
+      noteDayUsed(store.prefs);
+    }
     _takeSheet();
     // Background checks may have saved newer data while the app was away.
     _checkHealth();
@@ -291,7 +340,16 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   void _onSession() {
     final s = session.state;
     if (s == SessionState.signedIn && _last == SessionState.needsLogin) {
-      logEvent(store.prefs, 'signed_in');
+      store.prefs.setInt('signins', (store.prefs.getInt('signins') ?? 0) + 1);
+      store.prefs.remove('bg_out');
+      microsoftRemembers().then((stay) => logEvent(
+          store.prefs,
+          'signed_in',
+          stay == null
+              ? ''
+              : stay
+                  ? 'stays signed in'
+                  : 'this session only'));
       refresh(); // the user has just signed in on screen
     }
     _last = s;
@@ -313,6 +371,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       if (mounted) setState(() => snap = s);
       await afterSync(store, old, s, alert: false);
       logEvent(store.prefs, 'sync_ok', '${s.next.length} classes ahead');
+      unawaited(sendUsage(store.prefs));
+      unawaited(store.prefs.remove('bg_out'));
       unawaited(initPush(store.prefs)); // the batch is known now
       unawaited(checkUpdate(store.prefs).then((_) {
         if (mounted) setState(() {});
@@ -422,7 +482,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       });
     }
     if (session.state == SessionState.needsLogin) {
-      return LoginScreen(session: session);
+      return LoginScreen(session: session, prefs: store.prefs);
     }
     final s = snap;
     final notice = currentNotice(store.prefs, DateTime.now());
@@ -462,6 +522,21 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
                   if (mounted) setState(() {});
                 },
               ),
+            if (askForRating(store.prefs))
+              Strip(
+                icon: Icons.star_outline,
+                text: 'Is Crony useful? A rating on Google Play helps '
+                    'other students find it.',
+                action: 'Rate',
+                onAction: () async {
+                  logEvent(store.prefs, 'rate', 'today');
+                  await ratingDone(store.prefs);
+                  if (mounted) setState(() {});
+                  try {
+                    await openPlayPage();
+                  } catch (_) {}
+                },
+              ),
             if (problems.isNotEmpty &&
                 (store.remindClasses || store.notifyMoodle))
               Strip(
@@ -469,18 +544,18 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
                 color: Tone.of(context).bad,
                 text: problems.length == 1
                     ? '${problems.first.title}. Reminders may not arrive.'
-                    : 'Reminders may not arrive: ${problems.length} phone '
-                        'settings need a change.',
-                action: 'Fix',
+                    : '${problems.first.title}, and '
+                        '${problems.length - 1} more to allow. Reminders '
+                        'may not arrive.',
+                // One tap asks Android for the first thing missing; the
+                // strip stays, with the next one, until all are allowed.
+                action: problems.first.button,
                 onAction: () async {
-                  await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => SettingsScreen(
-                              store: store,
-                              onChanged: settingsChanged,
-                              onSignOut: signOut)));
-                  _checkHealth();
+                  logEvent(store.prefs, 'health_fix', problems.first.code);
+                  try {
+                    await problems.first.fix();
+                  } catch (_) {}
+                  await _checkHealth();
                 },
               ),
             if (error != null)
@@ -554,7 +629,6 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
                 onChanged: () {
                   if (mounted) setState(() {});
                 }),
-            GateMailCard(store: store, snap: s),
             TermCard(events: store.calendar),
           ]),
           shortNames: store.shortNames,
@@ -673,7 +747,10 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) {
-          if (i != tab) tick();
+          if (i != tab) {
+            tick();
+            countScreen(store.prefs, tabScreens[i]);
+          }
           setState(() => tab = i);
         },
         destinations: const [
@@ -704,17 +781,84 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 }
 
 class LoginScreen extends StatelessWidget {
-  const LoginScreen({super.key, required this.session});
+  const LoginScreen({super.key, required this.session, required this.prefs});
   final Session session;
+  final SharedPreferences prefs;
+
+  void _help(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final t = Theme.of(ctx);
+        Widget line(IconData icon, String text) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(icon, size: 20, color: t.colorScheme.onSurfaceVariant),
+                const SizedBox(width: 12),
+                Expanded(child: Text(text, style: t.textTheme.bodyMedium)),
+              ]),
+            );
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetHead('Trouble signing in?'),
+                  line(
+                      Icons.school_outlined,
+                      'Crony works with an IIM Mumbai student account: the '
+                      'same Microsoft sign-in you use for Moodle.'),
+                  line(
+                      Icons.alternate_email,
+                      'Type your full college email address, then your '
+                      'college password. Crony never sees the password.'),
+                  line(
+                      Icons.wifi_off_outlined,
+                      'A blank or broken page usually means the internet '
+                      'dropped or the college site is down. Start again in a '
+                      'minute.'),
+                  const SizedBox(height: 4),
+                  FilledButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        session.restartLogin();
+                      },
+                      child: const Text('Start again')),
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => WebPage(
+                                    title: 'Tell us what went wrong',
+                                    url:
+                                        '$apiBase/ideas?user=${installId(prefs)}')));
+                      },
+                      child: const Text('Tell us what went wrong')),
+                ]),
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Signed in on this phone before: Microsoft did not keep the sign-in.
+    final again = (prefs.getInt('signins') ?? 0) > 0;
     return Scaffold(
       appBar: AppBar(
         bottom: const LiquidEdge(),
         toolbarHeight: 76,
         titleSpacing: 20,
-        title: const BigTitle('Sign in once',
+        title: BigTitle(again ? 'Sign in again' : 'Sign in once',
             subtitle: 'Your IIM Mumbai Microsoft account'),
         actions: [
           IconButton(
@@ -725,14 +869,49 @@ class LoginScreen extends StatelessWidget {
         ],
       ),
       body: Column(children: [
-        const Strip(
-          icon: Icons.lock_outline,
-          text: 'Sign in with your IIM Mumbai Microsoft account. Choose '
-              '"Yes" when asked to stay signed in, so you only do this once. '
-              'Your password goes only to Microsoft.',
+        Strip(
+          icon: again ? Icons.priority_high : Icons.lock_outline,
+          filled: again,
+          text: again
+              ? 'Microsoft did not keep your last sign-in. This time, when '
+                  'it asks "Stay signed in?", choose Yes, and Crony will not '
+                  'ask again.'
+              : 'Sign in with your IIM Mumbai Microsoft account. Choose '
+                  '"Yes" when asked to stay signed in, so you only do this '
+                  'once. Your password goes only to Microsoft.',
         ),
         const SizedBox(height: 4),
-        Expanded(child: WebViewWidget(controller: session.controller)),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => session.loadError == null
+                ? WebViewWidget(controller: session.controller)
+                : Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      const EmptyNote(
+                          icon: Icons.cloud_off_outlined,
+                          title: 'Could not open the sign-in page',
+                          text: 'Check your internet connection. If it is '
+                              'fine, the college site may be down for a '
+                              'while.'),
+                      FilledButton(
+                          onPressed: session.restartLogin,
+                          child: const Text('Try again')),
+                    ]),
+                  ),
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: TextButton.icon(
+              onPressed: () => _help(context),
+              icon: const Icon(Icons.help_outline),
+              label: const Text('Trouble signing in?'),
+            ),
+          ),
+        ),
       ]),
     );
   }

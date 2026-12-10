@@ -9,8 +9,10 @@ import 'crony_ui.dart';
 import 'health.dart';
 import 'leave_ui.dart';
 import 'log.dart';
+import 'looks_ui.dart';
 import 'moodle_ui.dart';
 import 'notify.dart';
+import 'rate.dart';
 import 'site.dart';
 import 'theme.dart';
 import 'ui_common.dart';
@@ -18,6 +20,7 @@ import 'week_summary.dart';
 import 'update.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'usage.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen(
@@ -55,6 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void initState() {
     super.initState();
+    countScreen(widget.store.prefs, 'settings');
     WidgetsBinding.instance.addObserver(this);
     _count();
   }
@@ -149,6 +153,17 @@ class _SettingsScreenState extends State<SettingsScreen>
           if (health != null)
             HealthCard(
                 state: health!.$1, problems: health!.$2, onFixed: _count),
+          const SectionTitle('Look'),
+          group([
+            pick(
+                Icons.palette_outlined,
+                'Colours and font',
+                lookLine(),
+                () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => LookScreen(prefs: store.prefs)))),
+          ]),
           SectionTitle('Alerts',
               trailing: Text(
                   '${[
@@ -338,6 +353,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                           url:
                               '$apiBase/ideas?user=${installId(store.prefs)}'))),
             ),
+            if (playStore)
+              ListTile(
+                leading: const IconTile(Icons.star_outline),
+                title: const Text('Rate Crony on Google Play'),
+                subtitle: const Text('It helps other students find the app'),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () async {
+                  logEvent(store.prefs, 'rate', 'settings');
+                  await ratingDone(store.prefs);
+                  try {
+                    await openPlayPage();
+                  } catch (_) {
+                    say('Could not open Google Play');
+                  }
+                },
+              ),
           ]),
           const SectionTitle('Help and testing'),
           TiltCard(
@@ -489,7 +520,7 @@ class _Profile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    const ink = Brand.onPink;
+    final ink = Brand.onPink;
     return Sticker(
       margin: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
@@ -504,11 +535,11 @@ class _Profile extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: Border.all(color: Brand.edge, width: 2)),
             child: Text(_initials(name),
-                style: const TextStyle(
-                    fontFamily: 'Schoolbell',
-                    fontSize: 21,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
+                style: TextStyle(
+                    fontFamily: Brand.titleFont,
+                    fontSize: Brand.sized(21),
+                    fontWeight: Brand.titleWeight,
+                    letterSpacing: Brand.titleSpacing,
                     color: Brand.onPink)),
           ),
           const SizedBox(width: 14),
@@ -539,8 +570,8 @@ class _Profile extends StatelessWidget {
               size: 18, color: ink.withOpacity(0.7)),
           const SizedBox(width: 8),
           Expanded(
-              child: Text(version,
-                  style: const TextStyle(fontSize: 13.5, color: ink))),
+              child:
+                  Text(version, style: TextStyle(fontSize: 13.5, color: ink))),
           if (action != null)
             TextButton(
               onPressed: onAction,

@@ -102,7 +102,7 @@ class _PlanTabState extends State<PlanTab> {
       final c = past ? 0 : cost(d);
       final inRange = r != null && !d.isBefore(r.start) && !d.isAfter(r.end);
       final edge = r != null && (d == r.start || d == r.end);
-      const pink = Brand.pink;
+      final pink = Brand.pink;
       return GestureDetector(
         onTap: past ? null : () => tapDay(d),
         child: Container(
@@ -257,11 +257,11 @@ class _PlanTabState extends State<PlanTab> {
           Column(mainAxisSize: MainAxisSize.min, children: [
             Text('${i.days}',
                 style: TextStyle(
-                    fontFamily: 'Schoolbell',
-                    fontSize: 26,
+                    fontFamily: Brand.titleFont,
+                    fontSize: Brand.sized(26),
                     height: 1,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
+                    fontWeight: Brand.titleWeight,
+                    letterSpacing: Brand.titleSpacing,
                     color: picked ? tone.good : null)),
             Text(picked ? 'picked' : (i.days == 1 ? 'day' : 'days'),
                 style: TextStyle(
@@ -298,11 +298,11 @@ class _PlanTabState extends State<PlanTab> {
                     ? 'You can be away tomorrow, ${fmtDate(tomorrow)}.'
                     : 'You can be away until ${fmtDate(until)}.',
             style: TextStyle(
-                fontFamily: 'Schoolbell',
-                fontSize: 26,
+                fontFamily: Brand.titleFont,
+                fontSize: Brand.sized(26),
                 height: 1.2,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 0,
+                fontWeight: Brand.titleWeight,
+                letterSpacing: Brand.titleSpacing,
                 color: t.colorScheme.onSurface)),
       ),
       Padding(
@@ -402,11 +402,11 @@ class _PlanTabState extends State<PlanTab> {
                             ? 'Fine. Every course can still finish at $min% or above.'
                             : '${hit.length} ${hit.length == 1 ? 'course falls' : 'courses fall'} below $min%.',
                     style: TextStyle(
-                        fontFamily: 'Schoolbell',
-                        fontSize: 20,
+                        fontFamily: Brand.titleFont,
+                        fontSize: Brand.sized(20),
                         height: 1.25,
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 0,
+                        fontWeight: Brand.titleWeight,
+                        letterSpacing: Brand.titleSpacing,
                         color: hit.isEmpty ? null : tone.bad)),
               ),
             ]),

@@ -499,11 +499,11 @@ Snapshot parseSummary(String body, DateTime now, Map<String, int> totals) {
             '${s['status'] ?? ''}',
             s['is_upcoming'] == true,
             faculty: '${c['faculty_names'] ?? ''}'.trim());
-        // A class later today counts as coming up even if the site has
-        // stopped calling it upcoming: it still needs its reminder.
-        next.add(!slot.upcoming &&
-                slot.status == 'Not Marked' &&
-                slot.startsAt.isAfter(now)
+        // A class that has not started counts as coming up even if the
+        // site has stopped calling it upcoming, or has its attendance
+        // marked ahead of time: it still needs its reminder, and it is not
+        // "cancelled".
+        next.add(!slot.upcoming && slot.startsAt.isAfter(now)
             ? ClassSlot(slot.id, slot.date, slot.start, slot.end, slot.room,
                 slot.course, slot.courseId, slot.status, true,
                 faculty: slot.faculty)

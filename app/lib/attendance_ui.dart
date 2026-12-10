@@ -164,14 +164,14 @@ class NowCard extends StatelessWidget {
         TextSpan(text: text, style: const TextStyle(fontFamily: 'Geist'))
       ];
     }
-    const unit = TextStyle(
+    final unit = TextStyle(
         fontFamily: 'Geist',
         fontSize: 16,
         color: Brand.onPinkMuted,
         letterSpacing: 0);
     return [
       for (final m in RegExp(r'(\d+)\s*([a-z]+)').allMatches(text)) ...[
-        if (m.start > 0) const TextSpan(text: ' ', style: unit),
+        if (m.start > 0) TextSpan(text: ' ', style: unit),
         TextSpan(text: m.group(1)),
         TextSpan(text: m.group(2) == 'min' ? ' min' : m.group(2), style: unit),
       ]
@@ -185,8 +185,8 @@ class NowCard extends StatelessWidget {
     final soon =
         slot.startsAt.difference(now).inHours < 24 && slot.date.day == now.day;
     final started = slot.startsAt.isBefore(now);
-    const ink = Brand.onPink;
-    const muted = Brand.onPinkMuted;
+    final ink = Brand.onPink;
+    final muted = Brand.onPinkMuted;
     return Semantics(
       container: true,
       label: 'Next class',
@@ -204,7 +204,7 @@ class NowCard extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: short.isEmpty
-                            ? const TextStyle(
+                            ? TextStyle(
                                 color: ink,
                                 fontSize: 22,
                                 height: 1.15,
@@ -216,13 +216,13 @@ class NowCard extends StatelessWidget {
                         '${soon ? '' : '${dayWord(slot.date, now)}, '}'
                         '${slot.start} to ${slot.end}'
                         '${slot.room.isEmpty ? '' : ' · Room ${slot.room}'}',
-                        style: const TextStyle(color: muted, fontSize: 14)),
+                        style: TextStyle(color: muted, fontSize: 14)),
                     if (slot.faculty.isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Text(slot.faculty,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: muted, fontSize: 14)),
+                          style: TextStyle(color: muted, fontSize: 14)),
                     ],
                   ]),
             ),
@@ -233,7 +233,7 @@ class NowCard extends StatelessWidget {
                   Container(
                       width: 7,
                       height: 7,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                           color: Brand.lemon,
                           shape: BoxShape.circle,
                           border: Border.fromBorderSide(
@@ -242,7 +242,7 @@ class NowCard extends StatelessWidget {
                 ],
                 Text(
                     started ? 'Under way' : (soon ? 'Starts in' : 'Next class'),
-                    style: const TextStyle(color: muted, fontSize: 12)),
+                    style: TextStyle(color: muted, fontSize: 12)),
               ]),
               const SizedBox(height: 4),
               Text.rich(TextSpan(children: countdownSpans(slot, now)),
@@ -250,7 +250,7 @@ class NowCard extends StatelessWidget {
             ]),
           ]),
           const SizedBox(height: 16),
-          Container(height: 2, color: const Color(0x381A1113)),
+          Container(height: 2, color: ink.withOpacity(0.22)),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
@@ -260,13 +260,13 @@ class NowCard extends StatelessWidget {
                       TextSpan(children: [
                         TextSpan(
                             text: fmtPct(c.percent),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: ink, fontWeight: FontWeight.w600)),
                         TextSpan(text: ' here · ${statusShort(c, minPct)}'),
                       ]),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: muted, fontSize: 13)),
+                      style: TextStyle(color: muted, fontSize: 13)),
             ),
             const SizedBox(width: 12),
             OutlinedButton(
@@ -276,7 +276,7 @@ class NowCard extends StatelessWidget {
                 backgroundColor: Brand.lemon,
                 minimumSize: const Size(0, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                side: const BorderSide(color: Brand.edge, width: 2),
+                side: BorderSide(color: Brand.edge, width: 2),
                 shape: const StadiumBorder(),
                 textStyle: Brand.hand(17),
               ),
@@ -514,11 +514,11 @@ class AttendanceTab extends StatelessWidget {
                             Expanded(
                               child: CountUp(snap.percent,
                                   style: TextStyle(
-                                      fontFamily: 'Schoolbell',
-                                      fontSize: 58,
+                                      fontFamily: Brand.titleFont,
+                                      fontSize: Brand.sized(58),
                                       height: 1,
-                                      fontWeight: FontWeight.w400,
-                                      letterSpacing: 0,
+                                      fontWeight: Brand.titleWeight,
+                                      letterSpacing: Brand.titleSpacing,
                                       color: overallBad
                                           ? tone.bad
                                           : t.colorScheme.onSurface,
@@ -637,14 +637,14 @@ class AttendanceTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(4, 0, 4, 4),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
                   child: Text('Not marked yet',
                       style: TextStyle(
-                          fontFamily: 'Schoolbell',
-                          fontSize: 24,
-                          fontWeight: FontWeight.w400,
-                          letterSpacing: 0)),
+                          fontFamily: Brand.titleFont,
+                          fontSize: Brand.sized(24),
+                          fontWeight: Brand.titleWeight,
+                          letterSpacing: Brand.titleSpacing)),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),

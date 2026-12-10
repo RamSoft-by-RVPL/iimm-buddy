@@ -73,7 +73,7 @@ class _TimetableTabState extends State<TimetableTab> {
         !s.cancelled && !s.startsAt.isAfter(now) && s.endsAt.isAfter(now);
     final soon =
         !s.cancelled && next && s.startsAt.difference(now).inHours < 12;
-    const pink = Brand.pink;
+    final pink = Brand.pink;
     final (label, color, filled) = switch (s) {
       _ when s.cancelled => ('Cancelled', tone.bad, false),
       _ when live => ('Now', pink, true),
@@ -125,7 +125,7 @@ class _TimetableTabState extends State<TimetableTab> {
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
                 side: live || soon
-                    ? const BorderSide(color: pink, width: 1.6)
+                    ? BorderSide(color: pink, width: 1.6)
                     : BorderSide.none),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
@@ -206,7 +206,9 @@ class _TimetableTabState extends State<TimetableTab> {
   /// The current time as a line across the day.
   Widget nowLine(BuildContext context, DateTime now) {
     final t = Theme.of(context);
-    final c = t.brightness == Brightness.dark ? Brand.lemon : Brand.edge;
+    final c = t.brightness == Brightness.dark
+        ? Brand.accentOn(true)
+        : Brand.ink(false);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
@@ -690,8 +692,8 @@ class _TimetableTabState extends State<TimetableTab> {
                       const SizedBox(height: 2),
                       Text('${days[i].day}',
                           style: TextStyle(
-                              fontFamily: 'Schoolbell',
-                              fontSize: 21,
+                              fontFamily: Brand.titleFont,
+                              fontSize: Brand.sized(21),
                               fontWeight:
                                   i == pick ? FontWeight.w400 : FontWeight.w500,
                               color: days[i] == today

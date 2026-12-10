@@ -268,12 +268,12 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
     final tone = Tone.of(context);
     final s = state;
     final allDone = s != null && s.allowed && s.exact && battery;
-    const h2 = TextStyle(
-        fontFamily: 'Schoolbell',
-        fontSize: 37,
+    final h2 = TextStyle(
+        fontFamily: Brand.titleFont,
+        fontSize: Brand.sized(37),
         height: 1.05,
-        fontWeight: FontWeight.w400,
-        letterSpacing: 0);
+        fontWeight: Brand.titleWeight,
+        letterSpacing: Brand.titleSpacing);
     final p = TextStyle(
         fontSize: 16, height: 1.45, color: t.colorScheme.onSurfaceVariant);
 
@@ -336,7 +336,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
           children: [
             const Crony(mood: Mood.idle, size: 116, play: true),
             const SizedBox(height: 20),
-            const Text('Your attendance, worked out.', style: h2),
+            Text('Your attendance, worked out.', style: h2),
             const SizedBox(height: 14),
             Text(
                 "I'm Crony. I count every class, tell you what you can skip, "
@@ -351,7 +351,7 @@ class _SetupScreenState extends State<SetupScreen> with WidgetsBindingObserver {
             Crony(
                 mood: allDone ? Mood.happy : Mood.idle, size: 72, play: true),
             const SizedBox(height: 18),
-            const Text('So reminders arrive on time.', style: h2),
+            Text('So reminders arrive on time.', style: h2),
             const SizedBox(height: 12),
             Text('Android needs three permissions for exact reminders.',
                 style: p),

@@ -10,6 +10,7 @@ import 'glass.dart';
 import 'motion.dart';
 import 'site.dart';
 import 'theme.dart';
+import 'usage.dart';
 
 String _why(Object e) => e is SocketException || e is HttpException
     ? 'No connection'
@@ -156,6 +157,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   @override
   void initState() {
     super.initState();
+    countScreen(store.prefs, 'friends');
     pullFriends(store.prefs).then((_) {
       if (mounted) setState(() {});
     }).catchError((_) {});
@@ -201,7 +203,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final mine = busyOf(widget.snap.sessions, now, days: 1);
     final friends = friendsOf(store.prefs);
     final gone = friendCodes(store.prefs).length - friends.length;
-    const ink = Brand.onPink;
+    final ink = Brand.onPink;
     return Scaffold(
       appBar: screenBar('Friends', subtitle: 'Who is free when you are'),
       body: ListView(
@@ -213,7 +215,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(code == null ? 'SHARE YOUR FREE TIME' : 'YOUR CODE',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.8,
@@ -230,7 +232,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 Text('Let friends see when you are free',
                     style: Brand.hand(28, color: ink, height: 1.15)),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                   'A friend who adds your code sees your first name and the '
                   'times you are in class. Not which class, not the room and '
                   'not your attendance.',

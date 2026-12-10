@@ -1,61 +1,189 @@
-// The app's look, from the Lemonade logo: pink first, lemon second and black
-// outlines like the logo's line. Schoolbell for titles, numbers and buttons,
-// Geist for everything read in sentences.
+// The app's look. It starts as the Lemonade logo's: pink first, lemon second
+// and black outlines like the logo's line, Schoolbell for titles, numbers and
+// buttons, Geist for everything read in sentences. A student can pick another
+// look and another title font in Settings (looks.dart); everything here reads
+// the one in use.
 
 import 'package:flutter/material.dart';
 
+import 'looks.dart';
 import 'mascot.dart';
 import 'motion.dart';
 import 'glass.dart';
 
-/// Brand colours used outside the colour scheme (the mascot, the Now card).
+/// The colours and the title font of the look in use, for what the colour
+/// scheme does not cover (the mascot, the Now card). The names are the
+/// starting look's: "pink" is the hero colour and "lemon" the accent of
+/// whichever look is chosen.
 class Brand {
-  static const pink = Color(0xFFEC6989);
-  static const onPink = Color(0xFF1A1113);
-  static const onPinkMuted = Color(0xFF3D1520);
-  static const lemon = Color(0xFFFAE474);
-  static const lemonDeep = Color(0xFFE5BE12);
-  static const edge = Color(0xFF1A1113);
+  static Color get pink => currentLook.hero;
+  static Color get onPink => currentLook.onHero;
+  static Color get onPinkMuted => currentLook.onHeroMuted;
+  static Color get lemon => currentLook.accent;
+  static Color get lemonDeep => currentLook.accentDeep;
+  static Color get edge => currentLook.edge;
 
-  /// Schoolbell has one weight; asking for more would smear it.
+  /// The drink that fills the hero card from below: a shade off the hero.
+  static Color get pinkDeep => currentLook.id == lemonade.id
+      ? const Color(0xFFE2577B)
+      : Color.lerp(currentLook.hero,
+          currentLook.heroIsDark ? Colors.white : Colors.black, 0.09)!;
+
+  /// Bad news written on the hero card.
+  static Color get badOnPink => currentLook.heroIsDark
+      ? const Color(0xFFFFB4AB)
+      : const Color(0xFF6E0F16);
+
+  /// The outline of cards and buttons on the page.
+  static Color line(bool dark) =>
+      dark ? currentLook.ruleDark : currentLook.rule;
+  static double get stroke => currentLook.stroke;
+
+  /// Plain text on the page.
+  static Color ink(bool dark) => dark ? currentLook.inkDark : currentLook.ink;
+
+  /// The accent as a fill or a mark straight on the page. A dark accent
+  /// would vanish on the dark page, so there it is the light one.
+  static Color accentOn(bool dark) => dark && currentLook.accentIsDark
+      ? currentLook.primaryDark
+      : currentLook.accent;
+
+  /// The hero colour as text or an icon on the page.
+  static Color heroOn(bool dark) => !dark
+      ? currentLook.heroText
+      : currentLook.heroIsDark
+          ? currentLook.primaryDark
+          : currentLook.hero;
+
+  static String? get titleFont => currentFont.family;
+  static String? get bodyFont => currentFont.body;
+  static FontWeight get titleWeight => currentFont.weight;
+  static double get titleSpacing => currentFont.spacing;
+
+  /// A size chosen for the handwritten font, for the title font in use.
+  static double sized(double size) => size * currentFont.scale;
+
+  /// The title font. Schoolbell has one weight; asking for more would smear
+  /// it, so the weight comes with the font.
   static TextStyle hand(double size, {Color? color, double? height}) =>
       TextStyle(
-          fontFamily: 'Schoolbell',
-          fontSize: size,
-          fontWeight: FontWeight.w400,
-          letterSpacing: 0,
+          fontFamily: titleFont,
+          fontSize: sized(size),
+          fontWeight: titleWeight,
+          letterSpacing: titleSpacing,
           height: height,
           color: color);
 
-  /// A raised pink card: black outline and a hard offset shadow, like a sticker.
+  /// A raised card in the hero colour. In the sticker looks it has a black
+  /// outline and a hard offset shadow; in the quiet ones a thin line and a
+  /// soft shadow.
   static BoxDecoration sticker(BuildContext context,
-      {Color color = pink, double radius = 22}) {
+      {Color? color, double radius = 22}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final line = dark ? Colors.black : edge;
+    final hard = currentLook.hard;
+    final line = hard && dark ? Colors.black : edge;
     return BoxDecoration(
-      color: color,
+      color: color ?? pink,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: line, width: 2),
-      boxShadow: [BoxShadow(color: line, offset: const Offset(3, 4))],
+      border: Border.all(color: line, width: stroke),
+      boxShadow: [
+        hard
+            ? BoxShadow(color: line, offset: const Offset(3, 4))
+            : BoxShadow(
+                color: Colors.black.withOpacity(dark ? 0.4 : 0.14),
+                blurRadius: 16,
+                offset: const Offset(0, 6))
+      ],
     );
   }
 }
 
-ThemeData appTheme(Brightness b) {
+/// Builds and paints every widget on screen again. Used when the look or
+/// the title font changes: widgets that read Brand directly do not hear of
+/// it from the theme.
+void redrawEverything() {
+  void build(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(build);
+  }
+
+  void paint(RenderObject o) {
+    o.markNeedsPaint();
+    o.visitChildren(paint);
+  }
+
+  final binding = WidgetsBinding.instance;
+  binding.rootElement?.visitChildren(build);
+  binding.addPostFrameCallback((_) {
+    binding.rootElement?.renderObject?.visitChildren(paint);
+    binding.scheduleFrame();
+  });
+  binding.scheduleFrame();
+}
+
+/// The surfaces of a look other than the starting one, worked out from its
+/// page, card and ink.
+ColorScheme _scheme(Look l, Brightness b) {
   final dark = b == Brightness.dark;
+  final page = dark ? l.pageDark : l.page;
+  final card = dark ? l.cardDark : l.card;
+  final ink = dark ? l.inkDark : l.ink;
+  final ink2 = dark ? l.ink2Dark : l.ink2;
+  Color mix(Color a, Color b, double t) => Color.lerp(a, b, t)!;
+  final high = dark
+      ? mix(card, ink, 0.08)
+      : l.hard
+          ? mix(page, l.hero, 0.35)
+          : mix(page, ink, 0.07);
+  final highest = dark
+      ? mix(card, ink, 0.14)
+      : l.hard
+          ? mix(page, l.hero, 0.6)
+          : mix(page, ink, 0.12);
+  return ColorScheme.fromSeed(seedColor: l.hero, brightness: b).copyWith(
+    primary: dark ? l.primaryDark : l.primary,
+    onPrimary: dark ? l.onPrimaryDark : l.onPrimary,
+    primaryContainer: l.accent,
+    onPrimaryContainer: l.onHero,
+    secondaryContainer: high,
+    onSecondaryContainer: ink,
+    tertiary: dark
+        ? l.primaryDark
+        : l.accentIsDark
+            ? l.primary
+            : l.accentDeep,
+    surface: page,
+    onSurface: ink,
+    onSurfaceVariant: ink2,
+    surfaceContainerLowest:
+        dark ? mix(page, Colors.black, 0.3) : mix(card, Colors.white, 0.5),
+    surfaceContainerLow: card,
+    surfaceContainer: dark ? mix(card, ink, 0.03) : mix(page, card, 0.45),
+    surfaceContainerHigh: high,
+    surfaceContainerHighest: highest,
+    outline: mix(ink2, page, 0.3),
+    outlineVariant: dark ? mix(card, ink, 0.1) : mix(page, ink, 0.12),
+    surfaceTint: Colors.transparent,
+  );
+}
+
+/// The starting look's scheme, colour for colour as it has always been.
+ColorScheme _lemonadeScheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  const pink = Color(0xFFEC6989);
+  const lemon = Color(0xFFFAE474);
+  const onPink = Color(0xFF1A1113);
   final ink = dark ? const Color(0xFFFCEAF0) : const Color(0xFF1A1113);
   final ink2 = dark ? const Color(0xFFD8A9B9) : const Color(0xFF5E2E3C);
-  final line = dark ? Colors.black : Brand.edge;
-  final scheme =
-      ColorScheme.fromSeed(seedColor: Brand.pink, brightness: b).copyWith(
-    primary: dark ? Brand.lemon : const Color(0xFF1A1113),
-    onPrimary: dark ? Brand.onPink : Brand.lemon,
-    primaryContainer: Brand.lemon,
-    onPrimaryContainer: Brand.onPink,
+  return ColorScheme.fromSeed(seedColor: pink, brightness: b).copyWith(
+    primary: dark ? lemon : const Color(0xFF1A1113),
+    onPrimary: dark ? onPink : lemon,
+    primaryContainer: lemon,
+    onPrimaryContainer: onPink,
     secondaryContainer:
         dark ? const Color(0xFF3A1F2B) : const Color(0xFFFFBFD2),
     onSecondaryContainer: ink,
-    tertiary: dark ? Brand.lemon : Brand.lemonDeep,
+    tertiary: dark ? lemon : const Color(0xFFE5BE12),
     surface: dark ? const Color(0xFF1C0E14) : const Color(0xFFFFD3E0),
     onSurface: ink,
     onSurfaceVariant: ink2,
@@ -72,17 +200,28 @@ ThemeData appTheme(Brightness b) {
     outlineVariant: dark ? const Color(0xFF3A1F2B) : const Color(0xFFF4B6C9),
     surfaceTint: Colors.transparent,
   );
-  final base =
-      ThemeData(colorScheme: scheme, useMaterial3: true, fontFamily: 'Geist');
+}
+
+ThemeData appTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final look = currentLook;
+  final line = Brand.line(dark);
+  final stroke = look.stroke;
+  // Around something filled with the accent: the page's line in the sticker
+  // looks, the accent's own edge in the quiet ones.
+  final around = look.hard ? line : look.edge;
+  final scheme = look.id == lemonade.id ? _lemonadeScheme(b) : _scheme(look, b);
+  final base = ThemeData(
+      colorScheme: scheme, useMaterial3: true, fontFamily: Brand.bodyFont);
   final text = base.textTheme;
   TextStyle? hand(TextStyle? s, double size) => s?.copyWith(
-      fontFamily: 'Schoolbell',
-      fontSize: size,
-      fontWeight: FontWeight.w400,
-      letterSpacing: 0);
+      fontFamily: Brand.titleFont,
+      fontSize: Brand.sized(size),
+      fontWeight: Brand.titleWeight,
+      letterSpacing: Brand.titleSpacing);
   TextStyle? tight(TextStyle? s, FontWeight w, double spacing) =>
       s?.copyWith(fontWeight: w, letterSpacing: spacing);
-  final outlined = BorderSide(color: line, width: 2);
+  final outlined = BorderSide(color: line, width: stroke);
   return base.copyWith(
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: DepthPageTransitionsBuilder(),
@@ -118,7 +257,8 @@ ThemeData appTheme(Brightness b) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: scheme.surface,
       indicatorColor: Brand.lemon,
-      indicatorShape: StadiumBorder(side: BorderSide(color: line, width: 2)),
+      indicatorShape:
+          StadiumBorder(side: BorderSide(color: around, width: stroke)),
       elevation: 0,
       height: 72,
       iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
@@ -137,13 +277,13 @@ ThemeData appTheme(Brightness b) {
         horizontalTitleGap: 14,
         iconColor: scheme.onSurfaceVariant,
         titleTextStyle: TextStyle(
-            fontFamily: 'Geist',
+            fontFamily: Brand.bodyFont,
             fontSize: 15,
             fontWeight: FontWeight.w500,
             letterSpacing: -0.15,
             color: scheme.onSurface),
         subtitleTextStyle: TextStyle(
-            fontFamily: 'Geist',
+            fontFamily: Brand.bodyFont,
             fontSize: 13,
             height: 1.35,
             color: scheme.onSurfaceVariant)),
@@ -155,7 +295,7 @@ ThemeData appTheme(Brightness b) {
                 ? Brand.lemon
                 : scheme.surfaceContainerHighest),
         trackOutlineColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? line : scheme.outline)),
+            (s) => s.contains(WidgetState.selected) ? around : scheme.outline)),
     checkboxTheme: CheckboxThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5))),
     tabBarTheme: TabBarTheme(
@@ -174,7 +314,7 @@ ThemeData appTheme(Brightness b) {
             backgroundColor: Brand.lemon,
             foregroundColor: Brand.onPink,
             disabledBackgroundColor: scheme.surfaceContainerHigh,
-            side: outlined,
+            side: BorderSide(color: around, width: stroke),
             textStyle: Brand.hand(18),
             shape: const StadiumBorder(),
             backgroundBuilder: pressShade,
@@ -202,20 +342,21 @@ ThemeData appTheme(Brightness b) {
             textStyle: Brand.hand(16))),
     chipTheme: ChipThemeData(
         shape: const StadiumBorder(),
-        side: BorderSide(color: line, width: 1.5),
-        selectedColor: Brand.lemon),
+        side: BorderSide(color: line, width: look.hard ? 1.5 : 1),
+        selectedColor:
+            look.accentIsDark ? scheme.secondaryContainer : Brand.lemon),
     progressIndicatorTheme: ProgressIndicatorThemeData(
         color: scheme.primary, linearTrackColor: scheme.surfaceContainerHigh),
     snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF1A1113),
-        actionTextColor: Brand.lemon,
+        backgroundColor: look.ink,
+        actionTextColor: look.primaryDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
     dialogTheme: DialogTheme(
         backgroundColor: scheme.surfaceContainerLow,
         titleTextStyle: Brand.hand(26, color: scheme.onSurface),
         contentTextStyle: TextStyle(
-            fontFamily: 'Geist',
+            fontFamily: Brand.bodyFont,
             fontSize: 15,
             height: 1.45,
             color: scheme.onSurfaceVariant),
@@ -237,7 +378,9 @@ ThemeData appTheme(Brightness b) {
           borderRadius: BorderRadius.circular(14), borderSide: outlined),
       focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: line, width: 2.5)),
+          borderSide: BorderSide(
+              color: look.hard ? line : scheme.primary,
+              width: look.hard ? 2.5 : 1.5)),
     ),
   );
 }
@@ -427,7 +570,7 @@ class PunchStrip extends StatelessWidget {
               Punch.pending: tone.warn,
               Punch.due:
                   t.colorScheme.onSurface.withOpacity(dark ? 0.16 : 0.14),
-              Punch.spare: Brand.lemon,
+              Punch.spare: Brand.accentOn(dark),
             },
             t.colorScheme.onSurface),
       ),

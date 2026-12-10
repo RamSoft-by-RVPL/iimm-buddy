@@ -22,6 +22,7 @@ the [main README](../README.md) for the overall design and setup.
 | `GET/POST /api/app` | anyone / admin | Oldest app version that may still be used (`min_version`) |
 | `GET/POST /api/faculty` | anyone / admin | Teachers' institute email addresses |
 | `POST /api/log` | the app | Diagnostic log lines |
+| `GET/POST /api/usage` | admin / the app | How many phones opened each screen each day: totals only, nothing that names a phone |
 | `GET /api/admin` | admin | Totals, users, one user's log |
 | `POST /api/auth` | admin | Login, logout, first-time setup |
 | `POST /api/poke` | admin | Push a "check now" to phones |

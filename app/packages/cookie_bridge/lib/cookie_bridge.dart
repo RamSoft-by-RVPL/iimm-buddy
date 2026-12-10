@@ -62,9 +62,25 @@ Future<(String, List<int>)?> takeSharedFile() async {
 Future<String> packageName() async =>
     await _channel.invokeMethod<String>('package') ?? '';
 
+/// Opens a link in whichever app handles it (the browser, the Play Store).
+/// Throws when no app does.
+Future<void> openLink(String url) => _channel.invokeMethod('open', url);
+
 /// "samsung SM-A546E, Android 14".
 Future<String> deviceName() async =>
     await _channel.invokeMethod<String>('device') ?? '';
+
+/// The colours the phone takes from its wallpaper (Android 12 and later), by
+/// tone: {"a1_200": 0xFF..., "n1_900": ...}. Null when it has none.
+Future<Map<String, int>?> phoneColors() async {
+  try {
+    final m = await _channel.invokeMethod<Map<Object?, Object?>>('phoneColors');
+    if (m == null || m.isEmpty) return null;
+    return {for (final e in m.entries) '${e.key}': (e.value as num).toInt()};
+  } catch (_) {
+    return null;
+  }
+}
 
 /// Asks Android to let the app run in the background without limits.
 Future<void> askBatteryUnrestricted() => _channel.invokeMethod('batteryAsk');
@@ -73,7 +89,8 @@ Future<void> askBatteryUnrestricted() => _channel.invokeMethod('batteryAsk');
 /// "application/pdf"): (name, mime type, bytes), or null when they backed
 /// out. Throws when the file is over 12 MB or cannot be read.
 Future<(String, String, List<int>)?> pickFile(List<String> types) async {
-  final m = await _channel.invokeMethod<Map<Object?, Object?>>('pickFile', types);
+  final m =
+      await _channel.invokeMethod<Map<Object?, Object?>>('pickFile', types);
   if (m == null) return null;
   return ('${m['name']}', '${m['mime']}', (m['bytes'] as List).cast<int>());
 }

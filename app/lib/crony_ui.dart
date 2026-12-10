@@ -81,11 +81,11 @@ class BigTitle extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  fontFamily: 'Schoolbell',
-                  fontSize: 29,
+                  fontFamily: Brand.titleFont,
+                  fontSize: Brand.sized(29),
                   height: 1.15,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: 0,
+                  fontWeight: Brand.titleWeight,
+                  letterSpacing: Brand.titleSpacing,
                   color: t.colorScheme.onSurface)),
           if (subtitle != null)
             Padding(
@@ -419,8 +419,8 @@ class _CourseSheetState extends State<CourseSheet> {
     final points = runningPercent(
         [for (final s in held) s.status == 'Present' || s.status == 'Late']);
     final p = projection(c);
-    const ink = Brand.onPink;
-    const muted = Brand.onPinkMuted;
+    final ink = Brand.onPink;
+    final muted = Brand.onPinkMuted;
     final s = widget.slot;
 
     return SafeArea(
@@ -436,12 +436,12 @@ class _CourseSheetState extends State<CourseSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(codeOf(c.name, widget.shortNames),
-                            style: const TextStyle(
-                                fontFamily: 'Schoolbell',
-                                fontSize: 33,
+                            style: TextStyle(
+                                fontFamily: Brand.titleFont,
+                                fontSize: Brand.sized(33),
                                 height: 1.05,
-                                fontWeight: FontWeight.w400,
-                                letterSpacing: 0)),
+                                fontWeight: Brand.titleWeight,
+                                letterSpacing: Brand.titleSpacing)),
                         const SizedBox(height: 4),
                         Text(c.name,
                             style: TextStyle(
@@ -460,11 +460,11 @@ class _CourseSheetState extends State<CourseSheet> {
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   CountUp(c.percent,
                       style: TextStyle(
-                          fontFamily: 'Schoolbell',
-                          fontSize: 40,
+                          fontFamily: Brand.titleFont,
+                          fontSize: Brand.sized(40),
                           height: 1.05,
-                          fontWeight: FontWeight.w400,
-                          letterSpacing: 0,
+                          fontWeight: Brand.titleWeight,
+                          letterSpacing: Brand.titleSpacing,
                           color: below ? tone.bad : t.colorScheme.onSurface)),
                   const SizedBox(height: 4),
                   Pill(
@@ -585,12 +585,12 @@ class _CourseSheetState extends State<CourseSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        const Expanded(
+                        Expanded(
                           child: Text('What if I skip',
                               style: TextStyle(
-                                  fontFamily: 'Schoolbell',
+                                  fontFamily: Brand.titleFont,
                                   color: ink,
-                                  fontSize: 20)),
+                                  fontSize: Brand.sized(20))),
                         ),
                         Container(
                           decoration: BoxDecoration(
@@ -602,7 +602,7 @@ class _CourseSheetState extends State<CourseSheet> {
                               tooltip: 'One fewer',
                               visualDensity: VisualDensity.compact,
                               color: ink,
-                              disabledColor: const Color(0x521A1113),
+                              disabledColor: ink.withOpacity(0.32),
                               onPressed: n > 1
                                   ? () {
                                       tick();
@@ -615,7 +615,7 @@ class _CourseSheetState extends State<CourseSheet> {
                               width: 58,
                               child: Text('skip $n',
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       color: ink,
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600)),
@@ -624,7 +624,7 @@ class _CourseSheetState extends State<CourseSheet> {
                               tooltip: 'One more',
                               visualDensity: VisualDensity.compact,
                               color: ink,
-                              disabledColor: const Color(0x521A1113),
+                              disabledColor: ink.withOpacity(0.32),
                               onPressed: n < remaining
                                   ? () {
                                       tick();
@@ -642,8 +642,8 @@ class _CourseSheetState extends State<CourseSheet> {
                         const SizedBox(width: 12),
                         Text(fmtPct(c.percent),
                             style: Brand.hand(32, color: ink)),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 8),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Text('to',
                               style: TextStyle(color: muted, fontSize: 14)),
                         ),
@@ -662,9 +662,8 @@ class _CourseSheetState extends State<CourseSheet> {
                           child: Text(fmtPct(after.percent),
                               key: ValueKey(n),
                               style: Brand.hand(32,
-                                  color: leftAfter < 0
-                                      ? const Color(0xFF6E0F16)
-                                      : ink)),
+                                  color:
+                                      leftAfter < 0 ? Brand.badOnPink : ink)),
                         ),
                         const Spacer(),
                         LemonGlass(
@@ -675,14 +674,14 @@ class _CourseSheetState extends State<CourseSheet> {
                       ]),
                       const SizedBox(height: 12),
                       Text(skipLineN(c, n, min),
-                          style: const TextStyle(
-                              color: ink, fontSize: 14, height: 1.4)),
+                          style:
+                              TextStyle(color: ink, fontSize: 14, height: 1.4)),
                       for (final part in c.parts)
                         if (s != null && part.id == s.courseId) ...[
                           const SizedBox(height: 6),
                           Text(
                               '${part.label} on its own: ${skipLineN(part, n, min)}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                   color: muted, fontSize: 13, height: 1.4)),
                         ],
                     ]),
@@ -898,11 +897,11 @@ class DaysCount extends StatelessWidget {
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Text('$days',
           style: TextStyle(
-              fontFamily: 'Schoolbell',
-              fontSize: 26,
+              fontFamily: Brand.titleFont,
+              fontSize: Brand.sized(26),
               height: 1,
-              fontWeight: FontWeight.w400,
-              letterSpacing: 0,
+              fontWeight: Brand.titleWeight,
+              letterSpacing: Brand.titleSpacing,
               color: color)),
       Text('days',
           style:
@@ -1003,12 +1002,12 @@ class SheetHead extends StatelessWidget {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title,
-                style: const TextStyle(
-                    fontFamily: 'Schoolbell',
-                    fontSize: 23,
+                style: TextStyle(
+                    fontFamily: Brand.titleFont,
+                    fontSize: Brand.sized(23),
                     height: 1.2,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0)),
+                    fontWeight: Brand.titleWeight,
+                    letterSpacing: Brand.titleSpacing)),
             if (subtitle != null)
               Padding(
                 padding: const EdgeInsets.only(top: 3),

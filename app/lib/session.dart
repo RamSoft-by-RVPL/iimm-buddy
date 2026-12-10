@@ -33,8 +33,24 @@ class Session extends ChangeNotifier {
   final _pageEvents = StreamController<String>.broadcast();
   Future<void> _queue = Future.value();
 
+  /// The sign-in page could not be opened (no internet, the college site
+  /// down): what the WebView reported. Null while pages load.
+  String? loadError;
+
+  /// The page the on-screen sign-in is on: host and path only.
+  String where = '';
+
   void _onPage(String url) {
     _pageEvents.add(url);
+    if (state == SessionState.needsLogin) {
+      final failed = url.startsWith('error:') ? url.substring(6) : null;
+      final u = failed == null ? Uri.tryParse(url) : null;
+      if (u != null && u.host.isNotEmpty) where = '${u.host}${u.path}';
+      if (failed != loadError) {
+        loadError = failed;
+        notifyListeners();
+      }
+    }
     // While the sign-in screen is showing, notice when the user gets through.
     if (state == SessionState.needsLogin &&
         (insideSite(url) || insideMoodle(url))) {
@@ -136,7 +152,13 @@ class Session extends ChangeNotifier {
   }
 
   /// Restart the on-screen sign-in from the beginning.
-  Future<void> restartLogin() => controller.loadRequest(Uri.parse(ssoStart));
+  Future<void> restartLogin() {
+    if (loadError != null) {
+      loadError = null;
+      notifyListeners();
+    }
+    return controller.loadRequest(Uri.parse(ssoStart));
+  }
 
   /// Fetches an attendance-site API path, signing in again if needed.
   Future<String> api(String path) async {

@@ -327,6 +327,25 @@ class CookieBridgePlugin : FlutterPlugin, MethodCallHandler, ActivityAware,
         "device" -> result.success(
           "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
         )
+        "phoneColors" -> {
+          // The colours Android 12 and later take from the wallpaper, by
+          // tone: "a1_200" is system_accent1_200. Null on older phones.
+          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            result.success(null)
+          } else {
+            val out = HashMap<String, Int>()
+            val groups = mapOf(
+              "a1" to "accent1", "a3" to "accent3", "n1" to "neutral1", "n2" to "neutral2"
+            )
+            for ((short, name) in groups) {
+              for (tone in listOf(10, 50, 200, 300, 400, 600, 700, 800, 900)) {
+                val id = context.resources.getIdentifier("system_${name}_$tone", "color", "android")
+                if (id != 0) out["${short}_$tone"] = context.getColor(id)
+              }
+            }
+            result.success(out)
+          }
+        }
         "appInfo" -> {
           context.startActivity(
             Intent(

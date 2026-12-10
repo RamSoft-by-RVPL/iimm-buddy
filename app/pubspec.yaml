@@ -107,6 +107,14 @@ flutter:
     - family: Schoolbell
       fonts:
         - asset: assets/fonts/Schoolbell-Regular.ttf
+    # The other title fonts a student can pick in Settings, both SIL Open
+    # Font License (assets/fonts/VarelaRound-OFL.txt, DMSerifDisplay-OFL.txt).
+    - family: VarelaRound
+      fonts:
+        - asset: assets/fonts/VarelaRound-Regular.ttf
+    - family: DMSerifDisplay
+      fonts:
+        - asset: assets/fonts/DMSerifDisplay-Regular.ttf
 
   # To add custom fonts to your application, add a fonts section here,
   # in this "flutter" section. Each entry in this list should have a

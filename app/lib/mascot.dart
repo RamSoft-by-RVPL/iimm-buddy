@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import 'looks.dart';
 import 'motion.dart';
 import 'theme.dart';
 
@@ -119,8 +120,8 @@ class _CronyState extends State<Crony> with TickerProviderStateMixin {
         ? Brand.onPink
         : dark
             ? const Color(0xFFFCEAF0)
-            : Brand.edge;
-    final bad = widget.onPink ? const Color(0xFF6E0F16) : Tone.of(context).bad;
+            : lemonade.edge;
+    final bad = widget.onPink ? Brand.badOnPink : Tone.of(context).bad;
     final mood = widget.mood;
     final face = TweenAnimationBuilder<double>(
       tween: Tween(end: _drop(mood)),
@@ -271,7 +272,8 @@ class _CronyPainter extends CustomPainter {
     void glasses() {
       canvas.save();
       canvas.translate(0, drop);
-      final lens = Paint()..color = mood == Mood.alarmed ? bad : Brand.lemon;
+      final lens = Paint()
+        ..color = mood == Mood.alarmed ? bad : lemonade.accent;
       final left = Path()
         ..moveTo(188, 506)
         ..lineTo(482, 514)
