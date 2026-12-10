@@ -32,10 +32,13 @@ bool askForRating(SharedPreferences prefs, {bool play = playStore}) {
 Future<void> ratingDone(SharedPreferences prefs) =>
     prefs.setBool('rate_done', true);
 
+/// Crony's package on Google Play. The website's copy has another one.
+const playPackage = 'in.ramyaventures.crony';
+
 /// Opens the app's page in the Play Store app, or in the browser when the
 /// phone has no Play Store.
 Future<void> openPlayPage() async {
-  final id = await packageName();
+  const id = playPackage;
   try {
     await openLink('market://details?id=$id');
   } catch (_) {
