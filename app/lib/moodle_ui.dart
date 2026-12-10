@@ -12,6 +12,7 @@ import 'notes_index.dart';
 import 'theme.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'usage.dart';
 
 const _monthNames = [
   'Jan',
@@ -358,11 +359,11 @@ class MoodleTabState extends State<MoodleTab> {
           Column(children: [
             Text(n,
                 style: TextStyle(
-                    fontFamily: 'Schoolbell',
-                    fontSize: 26,
+                    fontFamily: Brand.titleFont,
+                    fontSize: Brand.sized(26),
                     height: 1,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
+                    fontWeight: Brand.titleWeight,
+                    letterSpacing: Brand.titleSpacing,
                     color: soon ? tone.bad : null)),
             Text(unit,
                 style: TextStyle(
@@ -565,6 +566,7 @@ class _CourseScreenState extends State<CourseScreen> {
   @override
   void initState() {
     super.initState();
+    countScreen(moodle.prefs, 'moodle_course');
     final before = moodle.seen(cid);
     sections = moodle.cachedSections(cid);
     assigns = moodle.assigns;
@@ -850,12 +852,12 @@ class _CourseSummary extends StatelessWidget {
           if (files > 0) ...[
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text('$saved',
-                  style: const TextStyle(
-                      fontFamily: 'Schoolbell',
-                      fontSize: 33,
+                  style: TextStyle(
+                      fontFamily: Brand.titleFont,
+                      fontSize: Brand.sized(33),
                       height: 1,
-                      fontWeight: FontWeight.w400,
-                      letterSpacing: 0)),
+                      fontWeight: Brand.titleWeight,
+                      letterSpacing: Brand.titleSpacing)),
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 3),
                 child: Text('of $files notes on this phone',
@@ -1293,7 +1295,7 @@ class _NextDue extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(due.due.isBefore(now) ? 'OVERDUE' : left,
-                            style: const TextStyle(
+                            style: TextStyle(
                                 fontSize: 11.5,
                                 letterSpacing: 0.8,
                                 fontWeight: FontWeight.w700,
@@ -1302,12 +1304,12 @@ class _NextDue extends StatelessWidget {
                         Text(due.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontFamily: 'Schoolbell',
-                                fontSize: 23,
+                            style: TextStyle(
+                                fontFamily: Brand.titleFont,
+                                fontSize: Brand.sized(23),
                                 height: 1.2,
-                                fontWeight: FontWeight.w400,
-                                letterSpacing: 0,
+                                fontWeight: Brand.titleWeight,
+                                letterSpacing: Brand.titleSpacing,
                                 color: Brand.onPink)),
                         const SizedBox(height: 4),
                         Text(
@@ -1327,7 +1329,7 @@ class _NextDue extends StatelessWidget {
                                     : Brand.onPink.withOpacity(0.12),
                                 borderRadius: BorderRadius.circular(99)),
                             child: Text(info!.label(now),
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: Brand.onPink)),
@@ -1392,7 +1394,7 @@ class _CourseTile extends StatelessWidget {
                       border: Border.all(color: Brand.edge, width: 1.5),
                       borderRadius: BorderRadius.circular(99)),
                   child: Text('$fresh new',
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: Brand.onPink)),
@@ -1402,12 +1404,12 @@ class _CourseTile extends StatelessWidget {
             Text(code,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontFamily: 'Schoolbell',
-                    fontSize: 24,
+                style: TextStyle(
+                    fontFamily: Brand.titleFont,
+                    fontSize: Brand.sized(24),
                     height: 1.1,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0)),
+                    fontWeight: Brand.titleWeight,
+                    letterSpacing: Brand.titleSpacing)),
             if (code != name) ...[
               const SizedBox(height: 3),
               Text(name,

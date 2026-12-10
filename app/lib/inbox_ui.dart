@@ -7,6 +7,7 @@ import 'theme.dart';
 import 'ui_common.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'usage.dart';
 
 /// The bell in the top bar, with the number of new notifications.
 class InboxBell extends StatelessWidget {
@@ -45,6 +46,7 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void initState() {
     super.initState();
+    countScreen(widget.prefs, 'inbox');
     _load();
   }
 
@@ -93,7 +95,7 @@ class _InboxScreenState extends State<InboxScreen> {
   static Color _color(BuildContext context, String channel) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return switch (_group(channel)) {
-      'classes' => dark ? Brand.pink : const Color(0xFFB8355A),
+      'classes' => Brand.heroOn(dark),
       'moodle' => dark ? const Color(0xFF8DB8E8) : const Color(0xFF2F6FB0),
       'attendance' => Tone.of(context).bad,
       _ => dark ? const Color(0xFFB9D46A) : const Color(0xFF5E7A1F),
@@ -134,7 +136,7 @@ class _InboxScreenState extends State<InboxScreen> {
                   height: 12,
                   decoration: BoxDecoration(
                       color: t.brightness == Brightness.dark
-                          ? Brand.lemon
+                          ? Brand.accentOn(true)
                           : Brand.lemonDeep,
                       shape: BoxShape.circle,
                       border: Border.all(

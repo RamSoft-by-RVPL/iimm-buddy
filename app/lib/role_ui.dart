@@ -19,6 +19,7 @@ import 'theme.dart';
 import 'ui_common.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'usage.dart';
 
 /// Ready-made starts for the usual posts, by role: (title, message).
 const roleTemplates = <String, List<(String, String)>>{
@@ -128,6 +129,7 @@ class _RoleScreenState extends State<RoleScreen> {
   @override
   void initState() {
     super.initState();
+    countScreen(widget.store.prefs, 'post');
     load();
   }
 

@@ -12,6 +12,8 @@ import 'dart:io';
 
 import 'package:cookie_bridge/cookie_bridge.dart';
 
+import 'roots.dart';
+
 const siteHost = 'iimmumbai.ac.in';
 const siteBase = 'https://iimmumbai.ac.in/attendancestudent/';
 const moodleHost = 'moodle.iimmumbai.ac.in';
@@ -56,7 +58,7 @@ class HttpReply {
       response.transform(const Utf8Decoder(allowMalformed: true)).join();
 }
 
-final _client = HttpClient()
+final _client = HttpClient(context: collegeTrust())
   ..connectionTimeout = const Duration(seconds: 20)
   ..idleTimeout = const Duration(seconds: 30);
 
@@ -115,6 +117,28 @@ Future<void> keepSessions() async {
   } catch (_) {}
 }
 
+/// Where the last silent sign-in that failed came to a stop: the page's host
+/// and path and its HTTP status, never its query (that can hold tokens). For
+/// the diagnostic log, to find out why a phone gets signed out.
+String ssoStop = '';
+
+String stopOf(Uri url, int status) {
+  final s = '${url.host}${url.path} $status';
+  return s.length > 90 ? s.substring(0, 90) : s;
+}
+
+/// Whether Microsoft has a lasting sign-in on this phone ("Stay signed in?
+/// Yes"). Without one it asks again about once a day. Null when unknown.
+Future<bool?> microsoftRemembers() async {
+  try {
+    final c = await cookiesFor('https://login.microsoftonline.com/');
+    if (c.isEmpty) return null;
+    return c.contains('ESTSAUTHPERSISTENT');
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Signs in to the attendance site again without showing anything.
 Future<bool> httpSsoSite() async {
   try {
@@ -122,6 +146,7 @@ Future<bool> httpSsoSite() async {
     await r.response.drain<void>();
     final ok = insideSite('${r.url}');
     if (ok) await keepSessions();
+    ssoStop = ok ? '' : stopOf(r.url, r.status);
     return ok;
   } on SocketException {
     rethrow;
@@ -144,6 +169,7 @@ Future<bool> httpSsoMoodle() async {
     }
     final ok = insideMoodle('${r.url}');
     if (ok) await keepSessions();
+    ssoStop = ok ? '' : stopOf(r.url, r.status);
     return ok;
   } on SocketException {
     rethrow;

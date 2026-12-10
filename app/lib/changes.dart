@@ -65,12 +65,92 @@ List<Seen>? decodeSeen(String? raw) {
 }
 
 class ClassChange {
-  ClassChange(this.key, this.title, this.body);
+  ClassChange(this.key, this.title, this.body, {this.gone});
 
   /// The same change gets the same key, so it is listed once.
   final String key;
   final String title;
   final String body;
+
+  /// For "Class cancelled": the class that is off the timetable.
+  final Seen? gone;
+}
+
+/// How long a class must stay off the attendance site before it is called
+/// cancelled. The site sometimes drops classes for a while and puts them
+/// back; a false "cancelled" costs a student the class.
+const goneWait = Duration(hours: 1);
+
+/// A cancellation seen once and not announced yet.
+class HeldChange {
+  HeldChange(this.change, this.since);
+  final ClassChange change;
+  final DateTime since;
+
+  Map<String, dynamic> toJson() => {
+        'k': change.key,
+        't': change.title,
+        'b': change.body,
+        'g': change.gone!.toJson(),
+        'at': since.toIso8601String(),
+      };
+
+  static HeldChange fromJson(Map j) => HeldChange(
+      ClassChange('${j['k']}', '${j['t']}', '${j['b']}',
+          gone: Seen.fromJson(j['g'] as Map)),
+      DateTime.parse('${j['at']}'));
+}
+
+String encodeHeld(List<HeldChange> l) =>
+    jsonEncode([for (final h in l) h.toJson()]);
+
+List<HeldChange> decodeHeld(String? raw) {
+  if (raw == null) return [];
+  try {
+    return [
+      for (final j in jsonDecode(raw) as List) HeldChange.fromJson(j as Map)
+    ];
+  } catch (_) {
+    return [];
+  }
+}
+
+/// Sorts this check's [changes] into the ones to announce now and the
+/// cancellations to hold. A class that only dropped off the attendance site
+/// is announced when a check at least [wait] later still does not find it;
+/// if it is back by then, or has started, nothing is said. A class the admin
+/// or CR called off ([calledOff] holds their [Seen.key]s) is announced at
+/// once, and so is every other kind of change.
+(List<ClassChange>, List<HeldChange>) confirmGone(
+    List<ClassChange> changes,
+    List<HeldChange> held,
+    List<Seen> coming,
+    Set<String> calledOff,
+    DateTime now,
+    {Duration wait = goneWait}) {
+  final there = {for (final s in coming) s.key};
+  final say = <ClassChange>[];
+  final keep = <HeldChange>[];
+  final known = <String>{};
+  for (final h in held) {
+    final g = h.change.gone!;
+    if (there.contains(g.key) || !g.at.isAfter(now)) continue;
+    known.add(h.change.key);
+    if (calledOff.contains(g.key) || !now.isBefore(h.since.add(wait))) {
+      say.add(h.change);
+    } else {
+      keep.add(h);
+    }
+  }
+  for (final c in changes) {
+    final g = c.gone;
+    if (g == null || calledOff.contains(g.key)) {
+      if (!say.any((x) => x.key == c.key)) say.add(c);
+    } else if (known.add(c.key)) {
+      keep.add(HeldChange(c, now));
+    }
+  }
+  return (say, keep);
 }
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -168,7 +248,8 @@ List<ClassChange> classChanges(
           'Class moved: ${g.course}', '${_when(g)} is now ${_when(to)}$room.'));
     } else {
       out.add(ClassChange('cancelled:${g.key}', 'Class cancelled: ${g.course}',
-          '${_when(g)} is off the timetable.'));
+          '${_when(g)} is off the timetable.',
+          gone: g));
     }
   }
   for (final a in added) {

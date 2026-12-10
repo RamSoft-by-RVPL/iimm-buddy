@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'crony_ui.dart';
+import 'looks.dart';
 import 'mascot.dart';
 import 'motion.dart';
 import 'streak.dart';
@@ -29,11 +30,11 @@ class _SlicePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero), r = size.shortestSide / 2;
     final ink = Paint()
-      ..color = Brand.edge
+      ..color = lemonade.edge
       ..style = PaintingStyle.stroke
       ..strokeWidth = r * 0.16
       ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(c, r * 0.9, Paint()..color = Brand.lemonDeep);
+    canvas.drawCircle(c, r * 0.9, Paint()..color = lemonade.accentDeep);
     canvas.drawCircle(c, r * 0.66, Paint()..color = const Color(0xFFFFF3A8));
     for (var i = 0; i < 6; i++) {
       final a = i * math.pi / 3;
@@ -62,8 +63,7 @@ class StreakChip extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: Brand.lemon,
-        shape: const StadiumBorder(
-            side: BorderSide(color: Brand.edge, width: 1.5)),
+        shape: StadiumBorder(side: BorderSide(color: Brand.edge, width: 1.5)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => showStreak(context, streak),

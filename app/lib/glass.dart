@@ -274,8 +274,8 @@ class _LemonGlassState extends State<LemonGlass>
             slosh: slosh,
             fizz: fizz,
             loop: widget.loading ? _loop : null,
-            ink: widget.ink ?? (dark ? const Color(0xFFFCEAF0) : Brand.edge),
-            drink: widget.bad ? Tone.of(context).bad : Brand.lemon,
+            ink: widget.ink ?? Brand.ink(dark),
+            drink: widget.bad ? Tone.of(context).bad : Brand.accentOn(dark),
             repaint: Listenable.merge([moving, _level, _loop]),
           ),
         ),
@@ -467,7 +467,7 @@ class Sticker extends StatelessWidget {
               Positioned.fill(
                   child: Liquid(
                       level: level,
-                      color: const Color(0xFFE2577B),
+                      color: Brand.pinkDeep,
                       bubbles: Brand.onPink.withOpacity(0.32))),
               Padding(padding: padding, child: child),
             ]),
@@ -650,7 +650,10 @@ class Straw extends StatelessWidget {
                           child: LiquidBar(
                               value: attended / all,
                               height: height,
-                              color: bad ? Tone.of(context).bad : Brand.lemon,
+                              color: bad
+                                  ? Tone.of(context).bad
+                                  : Brand.accentOn(
+                                      t.brightness == Brightness.dark),
                               track: t.colorScheme.surfaceContainerLowest)),
                       Positioned.fill(
                           child: CustomPaint(
@@ -879,12 +882,11 @@ class _GlassRefreshState extends State<GlassRefresh>
                         decoration: BoxDecoration(
                             color: t.colorScheme.surfaceContainerLowest,
                             shape: BoxShape.circle,
-                            border: Border.all(
-                                color: dark ? Colors.black : Brand.edge,
-                                width: 2),
+                            border:
+                                Border.all(color: Brand.line(dark), width: 2),
                             boxShadow: [
                               BoxShadow(
-                                  color: dark ? Colors.black : Brand.edge,
+                                  color: Brand.line(dark),
                                   offset: const Offset(2, 3))
                             ]),
                         child: _busy

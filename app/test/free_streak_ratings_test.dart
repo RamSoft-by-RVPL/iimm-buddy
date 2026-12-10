@@ -352,24 +352,7 @@ void main() {
           reason: 'no menu that day');
     });
 
-    test('best and worst need enough ratings and a difference', () {
-      final all = decodeRatings(raw([
-        ['2026-11-23', 'Lunch', 5, 2.8, null],
-        ['2026-11-23', 'Dinner', 6, 1.4, 1],
-        ['2026-11-24', 'Breakfast', 2, 1.0, null],
-        ['2026-11-24', 'Lunch', 3, 2.0, null],
-      ]));
-      final (best, worst) = bestAndWorst(all)!;
-      expect((best.meal, worst.meal), ('Lunch', 'Dinner'));
-      expect(tasteLine(best, worst),
-          'Best this week: Mon lunch. Worst: Mon dinner.');
-      expect(bestAndWorst(all.take(1).toList()), isNull);
-      expect(
-          bestAndWorst(decodeRatings(raw([
-            ['2026-11-23', 'Lunch', 5, 2.0, null],
-            ['2026-11-23', 'Dinner', 5, 2.0, null],
-          ]))),
-          isNull);
+    test('a score has a word', () {
       expect(scoreWord(1.4), 'Poor');
       expect(scoreWord(2.0), 'Okay');
       expect(scoreWord(2.5), 'Good');

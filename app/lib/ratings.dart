@@ -79,23 +79,6 @@ bool canRate(MenuDay d, int index, DateTime now) {
   return null;
 }
 
-/// The best and the worst rated meal of the last week, once at least two
-/// meals have [minVotes] ratings each and they differ.
-(MealRating, MealRating)? bestAndWorst(List<MealRating> all,
-    {int minVotes = 3}) {
-  final enough = [
-    for (final r in all)
-      if (r.count >= minVotes) r
-  ]..sort((a, b) {
-      final c = b.average.compareTo(a.average);
-      return c != 0 ? c : b.count.compareTo(a.count);
-    });
-  if (enough.length < 2 || enough.first.average == enough.last.average) {
-    return null;
-  }
-  return (enough.first, enough.last);
-}
-
 Future<void> pullRatings(SharedPreferences prefs) async {
   final (status, text) = await apiSend(
       'GET', Uri.parse('$apiBase/api/ratings?user=${installId(prefs)}'));

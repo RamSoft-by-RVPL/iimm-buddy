@@ -102,10 +102,10 @@ void main() {
   });
 
   testWidgets('the glass sloshes when its card is pressed', (t) async {
-    await t.pumpWidget(app(const Tilt(
+    await t.pumpWidget(app(Tilt(
         child: ColoredBox(
             color: Brand.pink,
-            child: SizedBox(
+            child: const SizedBox(
                 width: 200,
                 height: 100,
                 child: Center(child: LemonGlass(percent: 90, min: 85)))))));

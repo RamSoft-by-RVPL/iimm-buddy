@@ -9,6 +9,7 @@ import 'theme.dart';
 import 'ui_common.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'usage.dart';
 
 const _weekdays = [
   'Monday',
@@ -71,9 +72,7 @@ class MenuCard extends StatelessWidget {
             '${next.$2.name} · ${_dayName(next.$1.date, now)}',
             next.$2.items.join(' · ')
           );
-    final ratings = ratingsOf(store.prefs);
     final ask = mealToRate(days, now);
-    final ends = bestAndWorst(ratings);
     final line = t.colorScheme.outlineVariant.withOpacity(0.5);
     final liked = next == null
         ? const <String>[]
@@ -151,13 +150,6 @@ class MenuCard extends StatelessWidget {
                                     ]),
                               ),
                           ]),
-                        if (ends != null) ...[
-                          const SizedBox(height: 10),
-                          Text(tasteLine(ends.$1, ends.$2),
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  color: t.colorScheme.onSurfaceVariant)),
-                        ],
                       ]),
                 ),
               ]),
@@ -179,14 +171,6 @@ class MenuCard extends StatelessWidget {
     ]);
   }
 }
-
-const _short = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-String _mealOn(MealRating r) =>
-    '${_short[r.day.weekday - 1]} ${r.meal.toLowerCase()}';
-
-/// "Best this week: Tue dinner. Worst: Mon breakfast."
-String tasteLine(MealRating best, MealRating worst) =>
-    'Best this week: ${_mealOn(best)}. Worst: ${_mealOn(worst)}.';
 
 /// "How was lunch?" with three faces; one tap rates the meal, another
 /// changes the rating. Once rated it shows what everyone said.
@@ -445,6 +429,7 @@ class _MenuScreenState extends State<MenuScreen> {
   @override
   void initState() {
     super.initState();
+    countScreen(store.prefs, 'menu');
     pullRatings(store.prefs).then((_) {
       if (mounted) setState(() {});
     }).catchError((_) {});
@@ -576,12 +561,6 @@ class _MenuScreenState extends State<MenuScreen> {
                       onRated: () => setState(() {})),
                 ),
           ]),
-          if (bestAndWorst(ratingsOf(store.prefs)) case final ends?)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-              child: Text(tasteLine(ends.$1, ends.$2),
-                  style: TextStyle(fontSize: 13, color: muted)),
-            ),
         ],
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 18, 4, 0),
@@ -706,7 +685,7 @@ class _Dish extends StatelessWidget {
               : const EdgeInsets.symmetric(vertical: 2),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             if (liked) ...[
-              const Icon(Icons.favorite, size: 14, color: Brand.onPink),
+              Icon(Icons.favorite, size: 14, color: Brand.onPink),
               const SizedBox(width: 5),
             ],
             Flexible(
@@ -779,7 +758,7 @@ class _NextMeal extends StatelessWidget {
           Icon(_mealIcon(m.name), size: 18, color: Brand.onPink),
           const SizedBox(width: 8),
           Text(label.toUpperCase(),
-              style: const TextStyle(
+              style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.8,
@@ -787,12 +766,12 @@ class _NextMeal extends StatelessWidget {
         ]),
         const SizedBox(height: 6),
         Text(m.name,
-            style: const TextStyle(
-                fontFamily: 'Schoolbell',
-                fontSize: 37,
+            style: TextStyle(
+                fontFamily: Brand.titleFont,
+                fontSize: Brand.sized(37),
                 height: 1.1,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 0,
+                fontWeight: Brand.titleWeight,
+                letterSpacing: Brand.titleSpacing,
                 color: Brand.onPink)),
         const SizedBox(height: 12),
         for (final x in own)
@@ -835,13 +814,14 @@ class _MealCard extends StatelessWidget {
             Icon(_mealIcon(m.name), size: 18, color: muted),
             const SizedBox(width: 8),
             Text(m.name,
-                style: const TextStyle(
-                    fontFamily: 'Schoolbell',
-                    fontSize: 20,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0)),
+                style: TextStyle(
+                    fontFamily: Brand.titleFont,
+                    fontSize: Brand.sized(20),
+                    fontWeight: Brand.titleWeight,
+                    letterSpacing: Brand.titleSpacing)),
             const Spacer(),
-            Text(hours, style: TextStyle(fontSize: 13, color: muted)),
+            Text(hours,
+                style: TextStyle(fontSize: Brand.sized(13), color: muted)),
           ]),
           const SizedBox(height: 10),
           Wrap(

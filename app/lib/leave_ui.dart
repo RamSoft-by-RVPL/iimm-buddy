@@ -8,6 +8,7 @@ import 'theme.dart';
 import 'ui_common.dart';
 import 'motion.dart';
 import 'glass.dart';
+import 'usage.dart';
 
 /// Every absence, with the reason the student notes against it.
 class LeaveLogScreen extends StatefulWidget {
@@ -25,6 +26,12 @@ class LeaveLogScreen extends StatefulWidget {
 }
 
 class _LeaveLogScreenState extends State<LeaveLogScreen> {
+  @override
+  void initState() {
+    super.initState();
+    countScreen(widget.store.prefs, 'absences');
+  }
+
   Store get store => widget.store;
   Snapshot get snap => widget.snap;
 
@@ -110,11 +117,11 @@ class _LeaveLogScreenState extends State<LeaveLogScreen> {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(n,
                 style: TextStyle(
-                    fontFamily: 'Schoolbell',
-                    fontSize: 37,
+                    fontFamily: Brand.titleFont,
+                    fontSize: Brand.sized(37),
                     height: 1,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 0,
+                    fontWeight: Brand.titleWeight,
+                    letterSpacing: Brand.titleSpacing,
                     color: c)),
             const SizedBox(height: 4),
             Text(label, style: TextStyle(fontSize: 13, color: muted)),
@@ -248,10 +255,10 @@ class _LeaveLogScreenState extends State<LeaveLogScreen> {
                                 fmtPct(percentIfExcused(
                                     c, notedFor(c, snap, log))),
                                 style: TextStyle(
-                                    fontFamily: 'Schoolbell',
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w400,
-                                    letterSpacing: 0,
+                                    fontFamily: Brand.titleFont,
+                                    fontSize: Brand.sized(22),
+                                    fontWeight: Brand.titleWeight,
+                                    letterSpacing: Brand.titleSpacing,
                                     color: tone.good)),
                           ]),
                         ),
@@ -328,7 +335,14 @@ class PrivacyScreen extends StatelessWidget {
           'batch, phone model, Android version and app version. It is used '
           'to fix problems and to count how many people use the app. It '
           'never contains attendance figures, Moodle content, your password '
-          'or your sign-in. Log entries are deleted after 30 days.'
+          'or your sign-in. Log entries are deleted after 30 days.\n\n'
+          'With the same switch on, the app also counts how many times a '
+          'day you open each of its screens (Today, the timetable, the mess '
+          'menu and so on) and sends those numbers the next day. They are '
+          'sent on their own, without your name, roll number or any id of '
+          'your phone, and the server only adds them to the day\'s totals, '
+          'so they cannot be traced back to you. They tell us which parts '
+          'of the app are used.'
     ),
     (
       'Meal ratings',
@@ -395,14 +409,14 @@ class PrivacyScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(head0.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               letterSpacing: 0.8,
                               color: Brand.onPink)),
                       const SizedBox(height: 8),
                       Text(body0,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 15.5,
                               height: 1.45,
                               color: Brand.onPink)),

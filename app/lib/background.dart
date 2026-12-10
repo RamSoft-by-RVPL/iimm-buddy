@@ -23,6 +23,7 @@ import 'week_summary.dart';
 import 'sheet.dart';
 import 'site.dart';
 import 'update.dart';
+import 'usage.dart';
 
 const _months = [
   'Jan',
@@ -89,10 +90,48 @@ Future<void> runBackgroundNow({Duration delay = Duration.zero}) =>
         initialDelay: delay,
         constraints: Constraints(networkType: NetworkType.connected));
 
+/// True once this phone has read the student's attendance (signing out
+/// clears it again).
+bool everSignedIn(SharedPreferences prefs) =>
+    prefs.getString('summary') != null;
+
+String _stopped(String what) => ssoStop.isEmpty ? what : '$what: $ssoStop';
+
+/// How many background checks in a row may find the sign-in gone before the
+/// student is told: one or two are often mended by the next check.
+const outChecksBeforeTelling = 3;
+
+/// Whether this check is the one to tell the student at: [before] is how
+/// many checks in a row had already found the sign-in gone.
+bool tellSignedOut(int before) => before + 1 == outChecksBeforeTelling;
+
+/// The sign-in ran out and could not be renewed quietly. Alerts stop until
+/// the app is opened, so the student is told, once each time it happens.
+Future<void> _signedOutInBackground(SharedPreferences prefs) async {
+  final before = prefs.getInt('bg_out') ?? 0;
+  await prefs.setInt('bg_out', before + 1);
+  if (!tellSignedOut(before)) return;
+  final d = DateTime.now();
+  await notify(
+      6,
+      'Open Crony to keep your alerts',
+      'Your college sign-in has run out. Until you open Crony, class '
+          'changes, attendance and Moodle alerts are paused.',
+      'news',
+      key: 'signedout:${d.year}-${d.month}-${d.day}');
+  logEvent(prefs, 'told_signed_out');
+}
+
 /// One background pass: attendance, then Moodle. Each part fails quietly.
 Future<void> runChecks(SharedPreferences prefs, {bool onWifi = false}) async {
   final store = Store(prefs);
   await prefs.setString('bg_last', DateTime.now().toIso8601String());
+  // Never signed in on this phone (or signed out): there is nothing to
+  // check, and trying only wears the battery and fills the log.
+  if (!everSignedIn(prefs)) {
+    await flushLogs(prefs);
+    return;
+  }
   logEvent(prefs, 'bg_check', onWifi ? 'on wifi' : '');
   try {
     final old = store.cached;
@@ -100,8 +139,10 @@ Future<void> runChecks(SharedPreferences prefs, {bool onWifi = false}) async {
     snap = await withSharedTimetable(store, snap, alert: true);
     await afterSync(store, old, snap, alert: true);
     logEvent(prefs, 'bg_sync_ok', '${snap.next.length} classes ahead');
+    await prefs.remove('bg_out');
   } on NotSignedIn {
-    logEvent(prefs, 'bg_need_login', 'attendance');
+    logEvent(prefs, 'bg_need_login', _stopped('attendance'));
+    await _signedOutInBackground(prefs);
   } catch (e) {
     logEvent(prefs, 'bg_sync_fail', errorLine(e));
   }
@@ -110,7 +151,7 @@ Future<void> runChecks(SharedPreferences prefs, {bool onWifi = false}) async {
         alert: true, download: onWifi && store.autoDownload);
     logEvent(prefs, 'bg_moodle_ok');
   } on NotSignedIn {
-    logEvent(prefs, 'bg_need_login', 'moodle');
+    logEvent(prefs, 'bg_need_login', _stopped('moodle'));
   } catch (e) {
     logEvent(prefs, 'bg_moodle_fail', errorLine(e));
   }
@@ -122,6 +163,7 @@ Future<void> runChecks(SharedPreferences prefs, {bool onWifi = false}) async {
         u.notes.isEmpty ? 'Open the app and press Update.' : u.notes, 'news',
         key: 'update:${u.build}');
   }
+  await sendUsage(prefs);
   await flushLogs(prefs);
 }
 
@@ -414,9 +456,27 @@ Future<void> announceClassChanges(Store store, Snapshot snap) async {
   // only notes the classes, it does not announce changes.
   final updated = prefs.getInt('seen_build') != appBuild;
   await prefs.setInt('seen_build', appBuild);
-  if (before == null || updated || !store.warnChanges) return;
+  if (before == null || updated || !store.warnChanges) {
+    await prefs.remove('held_changes');
+    return;
+  }
+  // Called off by the admin or CR, not merely missing from the site.
+  final off = store.cancelled;
+  final calledOff = {
+    for (final s in snap.sessions)
+      if (s.cancelled &&
+          off.any((x) =>
+              x.start == s.start &&
+              x.date.year == s.date.year &&
+              x.date.month == s.date.month &&
+              x.date.day == s.date.day))
+        Seen.of(s).key
+  };
+  final (say, hold) = confirmGone(classChanges(before, coming, now),
+      decodeHeld(prefs.getString('held_changes')), coming, calledOff, now);
+  await prefs.setString('held_changes', encodeHeld(hold));
   var id = 310000;
-  for (final c in classChanges(before, coming, now)) {
+  for (final c in say) {
     await notify(id++, c.title, c.body, 'classes',
         open: 'timetable', key: 'change:${c.key}');
     logEvent(prefs, 'class_change', c.title);

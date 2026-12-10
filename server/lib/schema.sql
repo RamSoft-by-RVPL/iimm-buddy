@@ -230,3 +230,13 @@ CREATE TABLE IF NOT EXISTS ideas (
   done    boolean NOT NULL DEFAULT false,
   created timestamptz NOT NULL DEFAULT now()
 );
+
+-- How often each screen of the app is opened, per day (api/usage.js): how
+-- many phones and how many opens. No install id, name or roll number.
+CREATE TABLE IF NOT EXISTS usage (
+  d      date NOT NULL,
+  screen text NOT NULL,
+  phones integer NOT NULL DEFAULT 0,
+  opens  integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (d, screen)
+);
