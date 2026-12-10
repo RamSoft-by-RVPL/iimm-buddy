@@ -22,6 +22,9 @@ on:
       build:
         description: "Version code (blank: the latest release's build)"
         required: false
+      version:
+        description: "Version name, like 0.9.5 (blank: the latest release's)"
+        required: false
 
 permissions:
   contents: read
@@ -59,14 +62,17 @@ jobs:
         id: v
         env:
           INPUT: ${{ github.event.inputs.build }}
+          NAME: ${{ github.event.inputs.version }}
         run: |
           curl -sfL "https://github.com/${{ github.repository }}/releases/latest/download/version.json" -o /tmp/last.json || echo '{}' > /tmp/last.json
-          python3 - "$INPUT" /tmp/last.json >> "$GITHUB_OUTPUT" <<'PY'
-          import json, sys
+          python3 - "$INPUT" /tmp/last.json "$NAME" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, re, sys
           given, last = sys.argv[1].strip(), json.load(open(sys.argv[2]))
+          name = sys.argv[3].strip() or last.get('version', '0.8.0')
           build = int(given or last.get('build', 0))
           assert build > 0, 'No build number: give one when starting the run'
-          print(f"version={last.get('version', '0.8.0')}")
+          assert re.fullmatch(r'\d+\.\d+\.\d+', name), f'Not a version: {name}'
+          print(f"version={name}")
           print(f'build={build}')
           PY
 
