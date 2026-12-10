@@ -28,6 +28,7 @@ import 'menu_ui.dart';
 import 'moodle.dart';
 import 'moodle_ui.dart';
 import 'motion.dart';
+import 'moved_ui.dart';
 import 'notify.dart';
 import 'plan_ui.dart';
 import 'push.dart';
@@ -464,6 +465,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // The website's copy: Crony is on Google Play now.
+    if (websiteCopy()) return MovedToPlayScreen(prefs: store.prefs);
     // The admin has stopped this version: only updating gets past.
     if (tooOld(store.prefs)) {
       return TooOldScreen(
