@@ -8,8 +8,8 @@ Neon and the self-updating APK): where they disagree, this file is right.
 
 | Piece | Where it lives | How it gets updated |
 | --- | --- | --- |
-| Android app | Google Play, package `in.ramyaventures.crony` | You build a bundle in Actions and upload it in Play Console |
-| Server and admin page | Ramya Ventures' own server, at https://crony.ramyaventures.in (https://buddy.iimmumbai.in passes requests on to it) | Automatically, from `main`, within about a minute of a push |
+| Android app | Google Play, package `in.ramyaventures.crony` | You build a bundle in Actions and upload it to internal testing; Harsh or Manas checks it and promotes it to Production |
+| Server and admin page | Ramya Ventures' own server, at https://crony.ramyaventures.in (https://buddy.iimmumbai.in passes requests on to it) | Automatically, from `main`, within about a minute of a merge |
 | Website APK | The old copy students installed from the site | Retired: it now shows one screen that sends people to Play. "App release" is switched off on purpose |
 | iPhone | Not published | Needs a paid Apple developer account |
 
@@ -22,11 +22,17 @@ Neon and the self-updating APK): where they disagree, this file is right.
   libraries for 16 KB page phones, and the Play bundle workflow with a
   version box. Never merge it into `main`.
 
+Both branches are protected: nobody, including Harsh and Manas, can push to
+them directly, force-push or delete them. Every change goes in through a pull
+request that Harsh or Manas has approved. A new push to the pull request after
+the approval needs a fresh approval.
+
 ## Rules that are easy to break
 
-1. **A push to `main` is live.** The server pulls `main` every minute and
-   restarts when `server/` changed. Work on a branch, open a pull request,
-   merge only when it is ready.
+1. **A merge into `main` is live.** The server pulls `main` every minute and
+   restarts when `server/` changed. Work on a branch, open a pull request, and
+   merge only after Harsh or Manas has approved it. In the pull request, say
+   what changed and how you tested it.
 2. **Never drop a feature.** Students use things you may not think of. Add or
    move, don't remove, unless it was agreed first.
 3. **Leave "App release" switched off.** Turning it on would push a website
@@ -42,8 +48,11 @@ Neon and the self-updating APK): where they disagree, this file is right.
    in-app privacy text) and the Data safety form in Play Console before the
    release goes out.
 7. **Never commit keys.** `.jks`, `google-services.json`, `.env` and service
-   account files are already in `.gitignore`. The signing key and the Firebase
-   config live in the repo's Actions secrets, so you never need the files.
+   account files are already in `.gitignore`. The Firebase config lives in
+   the repo's Actions secrets. The signing keys and the admin key live in the
+   **`release` environment**: a job can use them only if it says
+   `environment: release`, it runs from `main` or `play-package`, and Harsh or
+   Manas approves that run. You never need the files.
 
 ## Set up your computer
 
@@ -77,28 +86,35 @@ To try the server locally: `node server/lib/local.js` (see `server/README.md`).
 ## Releasing an update
 
 1. Make the change on a branch off `main`, run analyze and tests, open a pull
-   request into `main`, merge. Server changes are live a minute later.
-2. Bring `play-package` up to date:
+   request into `main`. Once Harsh or Manas approves, merge it. Server changes
+   are live a minute later.
+2. Bring `play-package` up to date, also through a pull request (rebasing and
+   force-pushing it is blocked):
 
    ```sh
    git fetch origin
-   git checkout play-package
-   git rebase origin/main
+   git checkout -b play-sync origin/play-package
+   git merge origin/main
    ```
 
    The usual conflict is in `LoginScreen` (`app/lib/main.dart`): keep both the
    "Trouble signing in?" button and the "No IIM Mumbai account? Try the demo"
-   button. Run the tests again, then
-   `git push --force-with-lease`.
+   button. Run the tests again, push `play-sync`, open a pull request into
+   `play-package` and merge it once it is approved.
 3. GitHub, Actions, **Play bundle**, Run workflow, branch **`play-package`**,
    build = last Play version code + 1, version = the new version name (for
-   example `0.9.6`). The run checks the signer, the package, the permissions and
-   16 KB pages, and fails if any is wrong.
+   example `0.9.6`). The run waits for Harsh or Manas to approve it (they get
+   an email and approve under "Review deployments"). It then checks the
+   signer, the package, the permissions and 16 KB pages, and fails if any is
+   wrong.
 4. Download `crony.aab` from the run's artifacts.
-5. Play Console, Crony, Production, Create new release, upload the file, write
-   the release notes (en-US), India, full rollout, send for review. Review
-   usually takes a few hours to a day. Managed publishing is off, so it goes
-   live as soon as it is approved.
+5. Play Console, Crony, Testing, **Internal testing**, Create new release,
+   upload the file, write the release notes (en-US), save and roll it out to
+   the testers. Tell Harsh or Manas it is there.
+6. Harsh or Manas installs it from the testing link, checks it on a phone and
+   promotes it to **Production** (India, full rollout). Review usually takes a
+   few hours to a day. Managed publishing is off, so it goes live as soon as it
+   is approved.
 
 ## Everyday admin
 
@@ -115,5 +131,7 @@ The admin page is at https://crony.ramyaventures.in/admin.
 
 ## Who to ask
 
+- Reviews of pull requests, approving Play bundle runs and promoting a release
+  to Production: Harsh or Manas, whoever is free.
 - The server, its database and backups: Manas.
 - Play Console account, domains, money: Harsh.
