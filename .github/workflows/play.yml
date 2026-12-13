@@ -8,7 +8,8 @@
 # USE_EXACT_ALARM, no battery-exemption request, no media permissions, and
 # targetSdk 36 as Play requires.
 #
-# Secrets:
+# Secrets (the first two live in the "release" environment, so every run
+# waits until Harsh or Manas approves it):
 #   UPLOAD_KEYSTORE_B64    base64 of the Play upload key (crony-upload.jks)
 #   UPLOAD_STORE_PASSWORD  its password
 #   PLAY_GOOGLE_SERVICES_B64  Firebase config with the in.ramyaventures.crony
@@ -36,6 +37,7 @@ env:
 jobs:
   bundle:
     runs-on: ubuntu-latest
+    environment: release
     defaults:
       run:
         working-directory: app
