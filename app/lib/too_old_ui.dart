@@ -1,11 +1,15 @@
 // Shown instead of the whole app when the admin has said this version may
 // no longer be used (see tooOld). Only updating gets past it.
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'log.dart';
 import 'mascot.dart';
+import 'play_update.dart';
+import 'rate.dart';
 import 'update.dart';
 
 class TooOldScreen extends StatefulWidget {
@@ -30,6 +34,8 @@ class _TooOldScreenState extends State<TooOldScreen>
     logEvent(widget.prefs, 'too_old',
         '$appVersion < ${widget.prefs.getString('min_version')}');
     _check();
+    // Play build: Play's own update screen straight away, once.
+    if (playUpdates) playUpdateNow(widget.prefs);
   }
 
   @override
@@ -48,6 +54,15 @@ class _TooOldScreenState extends State<TooOldScreen>
     if (!mounted) return;
     setState(() {});
     widget.onChanged();
+  }
+
+  /// Play build: Play's update screen, or Crony's Play Store page when Play
+  /// cannot run it (for example when it does not know of the update yet).
+  Future<void> _updateFromPlay() async {
+    setState(() => busy = true);
+    final ok = await playUpdateNow(widget.prefs);
+    if (!ok) await openPlayPage();
+    if (mounted) setState(() => busy = false);
   }
 
   Future<void> _update() async {
@@ -90,12 +105,22 @@ class _TooOldScreenState extends State<TooOldScreen>
                 const SizedBox(height: 14),
                 Text(
                     'Version $appVersion of Crony can no longer be used. '
-                    '${playStore ? 'Update Crony from the Play Store' : 'Update it'}'
+                    '${playStore ? 'Update Crony from the Play Store' : Platform.isIOS ? 'Install the newest version of Crony' : 'Update it'}'
                     ' to keep getting your attendance, timetable and '
                     'reminders.',
                     style: p),
                 const Spacer(flex: 2),
-                if (!playStore)
+                if (playUpdates)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: busy ? null : _updateFromPlay,
+                      child: Text(busy
+                          ? 'Opening the Play Store...'
+                          : 'Update from the Play Store'),
+                    ),
+                  ),
+                if (!playStore && !Platform.isIOS)
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(

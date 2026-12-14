@@ -32,6 +32,7 @@ import 'moved_ui.dart';
 import 'notify.dart';
 import 'plan_ui.dart';
 import 'push.dart';
+import 'play_update.dart';
 import 'rate.dart';
 import 'session.dart';
 import 'settings_ui.dart';
@@ -313,6 +314,22 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     }
   }
 
+  bool _playAsking = false;
+
+  /// Play build: offers Play's update sheet when a new version is out, and
+  /// once it has downloaded, a bar to restart into it.
+  Future<void> _offerPlayUpdate() async {
+    if (!playUpdates || _playAsking) return;
+    _playAsking = true;
+    try {
+      final ready = await offerPlayUpdate(store.prefs);
+      if (!ready || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(readySnack);
+    } finally {
+      _playAsking = false;
+    }
+  }
+
   /// A push was handled while the app is open: show what it brought.
   void _onPush() {
     store.prefs.reload().then((_) {
@@ -329,6 +346,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     try {
       final merged = await withSharedTimetable(store, s, alert: false);
       await checkUpdate(store.prefs);
+      unawaited(_offerPlayUpdate());
       if (!mounted) return;
       setState(() => snap = merged);
       if (!identical(merged, s)) {
@@ -378,6 +396,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       unawaited(checkUpdate(store.prefs).then((_) {
         if (mounted) setState(() {});
       }));
+      unawaited(_offerPlayUpdate());
       await _askPermissionOnce();
       // Once: how the student wants assignment reminders.
       if (mounted &&
