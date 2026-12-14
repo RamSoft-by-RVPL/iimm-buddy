@@ -257,7 +257,8 @@
       <div class="head"><h1>Notifications</h1><p>Pushed to phones at once (app version 1.5 or newer); older versions get it at their next check.</p></div>
       <div class="grid2 wide2">
         <form class="card stack" id="ntForm" style="gap:16px; align-content:start">
-          <label class="f">Send to<div class="seg" id="ntTo"><button type="button" data-to="all" class="on">Everyone</button><button type="button" data-to="batch" id="ntToBatch">This batch</button><button type="button" data-to="people">Chosen people</button><button type="button" data-to="old">Older versions</button></div></label>
+          <label class="f">Send to<div class="seg" id="ntTo"><button type="button" data-to="all" class="on">Everyone</button><button type="button" data-to="batch" id="ntToBatch">This batch</button><button type="button" data-to="people">Chosen people</button><button type="button" data-to="old">Older versions</button><button type="button" data-to="nologin">Not signed in</button></div></label>
+          <div class="picker" id="ntNoLogin" hidden><span class="dim" style="font-size:13px" id="ntNoLoginWho"></span></div>
           <div class="picker" id="ntOld" hidden>
             <label class="f">Phones older than<select id="ntOldVer"></select></label>
             <span class="dim" style="font-size:13px" id="ntOldWho"></span>
@@ -966,7 +967,7 @@ function exDraw() {
 // ---- notifications to the phones
 let ntTo = 'all', ntLater = false, ntTab = 'all';
 const ntPicked = new Set();
-const nameOf = (id) => { const u = data && data.users.find((x) => x.id === id); return u ? (u.name || id) + (u.roll ? ' (' + u.roll + ')' : '') : id; };
+const nameOf = (id) => { const u = data && data.users.find((x) => x.id === id); return u ? (u.name || (u.device ? 'not signed in: ' + u.device : id)) + (u.roll ? ' (' + u.roll + ')' : '') : id; };
 const ntSay = (text, c) => { $('ntMsg').className = c || ''; $('ntMsg').textContent = text || ''; };
 // "Older versions": everyone whose phone runs a version below the one
 // picked. Personal notifications need 0.8.10 or newer, so phones older than
@@ -989,16 +990,29 @@ function ntOldWho() {
       + (cannot.length ? `<br>Too old for a personal notification (below 0.8.10), message directly: ${esc(cannot.map((u) => (u.name || u.id.slice(0, 6)) + ' ' + u.app_version).join(', '))}` : '')
       + (ntLater ? '<br>The list is fixed now; someone who updates before the time still gets it.' : '');
 }
+// "Not signed in": phones that installed Crony but never signed in (no
+// roll number). They already listen to their own topic.
+const ntNoLoginList = () => data.users.filter((u) => !u.roll && !u.name);
+const ntNoLoginCan = () => ntNoLoginList().filter((u) => vcmp(u.app_version, '0.8.10') >= 0);
+const phoneOf = (u) => `${esc(u.device || 'unknown phone')} (${esc(u.app_version || '?')}, ${appName(u) || 'app unknown'}, last seen ${ago(u.last_seen)})`;
+function ntNoLoginWho() {
+  const can = ntNoLoginCan(), cannot = ntNoLoginList().filter((u) => !can.includes(u));
+  $('ntNoLoginWho').innerHTML = !can.length && !cannot.length ? 'Every phone has signed in.'
+    : (can.length ? `${can.length} ${can.length === 1 ? 'phone' : 'phones'} with Crony but nobody signed in:<br>${can.map(phoneOf).join('<br>')}` : 'None of them can get a notification.')
+      + (cannot.length ? `<br>Too old for a personal notification: ${cannot.map(phoneOf).join(', ')}` : '')
+      + '<br>A phone that uninstalled Crony gets nothing.';
+}
 function ntLabel() {
   $('ntToBatch').textContent = OKB.test(batch()) ? batch() : 'This batch';
-  const n = ntPicked.size, o = ntTo === 'old' ? ntOldCan().length : 0;
-  const to = ntTo === 'people' ? (n ? n + (n === 1 ? ' person' : ' people') : 'chosen people') : ntTo === 'old' ? `${o} on older versions` : ntTo === 'batch' ? (OKB.test(batch()) ? batch() : 'the batch') : 'everyone';
+  const n = ntPicked.size, o = ntTo === 'old' ? ntOldCan().length : 0, nl = ntTo === 'nologin' ? ntNoLoginCan().length : 0;
+  const to = ntTo === 'people' ? (n ? n + (n === 1 ? ' person' : ' people') : 'chosen people') : ntTo === 'old' ? `${o} on older versions` : ntTo === 'nologin' ? `${nl} not signed in` : ntTo === 'batch' ? (OKB.test(batch()) ? batch() : 'the batch') : 'everyone';
   $('ntSend').textContent = (ntLater ? 'Schedule for ' : 'Send to ') + to;
   $('ntPicked').textContent = n ? `${n} picked: ${[...ntPicked].map(nameOf).join(', ')}` : 'Nobody picked. Needs app version 0.8.8 or newer on their phone.';
   document.querySelectorAll('#ntTo button').forEach((b) => b.classList.toggle('on', b.dataset.to === ntTo));
   document.querySelectorAll('#ntWhenSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.w === 'later') === ntLater));
-  $('ntPeople').hidden = ntTo !== 'people'; $('ntOld').hidden = ntTo !== 'old'; $('ntLater').hidden = !ntLater;
+  $('ntPeople').hidden = ntTo !== 'people'; $('ntOld').hidden = ntTo !== 'old'; $('ntNoLogin').hidden = ntTo !== 'nologin'; $('ntLater').hidden = !ntLater;
   if (ntTo === 'old') ntOldWho();
+  if (ntTo === 'nologin') ntNoLoginWho();
 }
 function ntPeopleDraw() {
   const q = $('ntFind').value.toLowerCase();
@@ -1042,9 +1056,11 @@ $('ntSend').onclick = async () => {
   if (!title) { ntSay('Write a title first.', 'bad'); $('ntTitle').focus(); return; }
   const b = ntTo === 'batch' ? batch() : '';
   if (ntTo === 'batch' && !OKB.test(b)) return ntSay('Set the batch at the top left first.', 'bad');
-  const users = ntTo === 'people' ? [...ntPicked] : ntTo === 'old' ? ntOldCan().map((u) => u.id) : [];
+  const users = ntTo === 'people' ? [...ntPicked] : ntTo === 'old' ? ntOldCan().map((u) => u.id) : ntTo === 'nologin' ? ntNoLoginCan().map((u) => u.id) : [];
   if (ntTo === 'people' && !users.length) return ntSay('Pick at least one person.', 'bad');
   if (ntTo === 'old' && !users.length) return ntSay('Nobody on an older version can get it.', 'bad');
+  if (ntTo === 'nologin' && !users.length) return ntSay('No phone without a sign-in can get it.', 'bad');
+  if (ntTo === 'nologin' && !confirm(`Send "${title}" to the ${users.length} ${users.length === 1 ? 'phone' : 'phones'} where nobody has signed in?`)) return;
   if (ntTo === 'old' && !confirm(`Send "${title}" to the ${users.length} ${users.length === 1 ? 'phone' : 'phones'} older than ${$('ntOldVer').value}?`)) return;
   const later = ntLater && $('ntWhen').value ? new Date($('ntWhen').value) : null;
   if (ntLater && !later) return ntSay('Choose the time to send it.', 'bad');
