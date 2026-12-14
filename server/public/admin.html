@@ -504,7 +504,10 @@ const srOf = (id) => {
   }
   return srMap.get(id) || '';
 };
-const appName = (a) => a === 'in.ramyaventures.crony' ? 'Play Store' : a === 'in.bharadia.attendance_planner' ? 'Website' : esc(a);
+// Which copy of Crony a phone runs. The iPhone build reports the same
+// bundle id as the Play app (or one starting with it), so the phone decides.
+const isIphone = (u) => /\b(iOS|iPhone|iPad)\b/i.test(u.device || '');
+const appName = (u) => isIphone(u) ? 'iPhone app' : u.app === 'in.ramyaventures.crony' ? 'Play Store' : u.app === 'in.bharadia.attendance_planner' ? 'Website' : esc(u.app);
 function drawPeople() {
   const q = $('search').value.toLowerCase();
   const users = data.users.filter((u) => (pf === 'all' || (pf === 'attention' ? troubled(u) : isOld(u)))
@@ -513,7 +516,7 @@ function drawPeople() {
   document.querySelectorAll('#pFilter button').forEach((b) => b.classList.toggle('on', b.dataset.f === pf));
   $('pTable').innerHTML = table(['#', 'Name', 'Roll', 'Version', 'Phone', 'Last seen', 'State'], users.map((u) => `<tr class="pick" data-id="${esc(u.id)}" tabindex="0">
     <td class="num dim">${srOf(u.id)}</td><td>${esc(u.name) || '<span class="dim">Not signed in yet</span>'}</td><td>${esc(u.roll)}</td>
-    <td>${isOld(u) ? `<span class="tag w">${esc(u.app_version)}</span>` : esc(u.app_version)}${u.app ? `<span class="s">${appName(u.app)}</span>` : ''}</td><td>${esc(u.device)}</td><td>${ago(u.last_seen)}</td>
+    <td>${isOld(u) ? `<span class="tag w">${esc(u.app_version)}</span>` : esc(u.app_version)}${u.app ? `<span class="s">${appName(u)}</span>` : ''}</td><td>${esc(u.device)}</td><td>${ago(u.last_seen)}</td>
     <td>${u.health ? `<span class="tag r">Reminders blocked</span><span class="s">${esc(u.health)}</span>` : ''}${u.last_error ? `<span class="tag r">Error</span><span class="s">${esc(u.last_error)}</span>` : ''}${troubled(u) ? '' : '<span class="dim">Fine</span>'}</td></tr>`).join(''),
     pf === 'all' && !q ? 'No students yet' : 'Nobody matches');
   (pf === 'old' ? updateDraw : remindDraw)('pRemind', data.users);
@@ -635,7 +638,7 @@ async function openUser(id) {
   try { d = await get('?user=' + encodeURIComponent(id)); } catch (e) { if (e.message !== 'locked') $('uName').textContent = e.message; return; }
   const u = d.user;
   $('uName').textContent = u.name || 'Unknown student'; $('uRoll').textContent = u.roll || '';
-  $('uCard').innerHTML = `<dl>${[['Sr. no.', '#' + (srOf(u.id) || '?')], ['Support ID', u.id], ['Batch', u.batch], ['App version', u.app_version + (u.app ? ' (' + appName(u.app) + ')' : '')], ['Phone', u.device], ['First seen', when(u.first_seen)], ['Last seen', when(u.last_seen) + ' (' + ago(u.last_seen) + ')'], ['Reminders', u.health ? 'Blocked: ' + u.health : 'Can reach the student'], ['Last error', u.last_error || 'None']]
+  $('uCard').innerHTML = `<dl>${[['Sr. no.', '#' + (srOf(u.id) || '?')], ['Support ID', u.id], ['Batch', u.batch], ['App version', u.app_version + (u.app ? ' (' + appName(u) + ')' : '')], ['Phone', u.device], ['First seen', when(u.first_seen)], ['Last seen', when(u.last_seen) + ' (' + ago(u.last_seen) + ')'], ['Reminders', u.health ? 'Blocked: ' + u.health : 'Can reach the student'], ['Last error', u.last_error || 'None']]
     .map(([l, v]) => `<dt>${l}</dt><dd${(l === 'Reminders' && u.health) || (l === 'Last error' && u.last_error) ? ' class="bad"' : ''}>${esc(v)}</dd>`).join('')}</dl>`;
   const me = [{ ...u, name: u.name || '' }];
   remindDraw('uRemind', me); if (!$('uRemind').innerHTML) updateDraw('uRemind', me);
@@ -1070,8 +1073,8 @@ async function rlDraw() {
   roles = j.roles || [];
   const waiting = roles.filter((r) => r.pending_user).length;
   $('nRoles').textContent = waiting ? `${roles.length} · ${waiting} new phone` : (roles.length || '');
-  const appName = (a) => a === 'in.ramyaventures.crony' ? 'Play app' : /^in\.ramyaventures\.crony\./.test(a || '') ? 'iPhone app' : a === 'in.bharadia.attendance_planner' ? 'site app' : '';
-  const pendingRow = (r) => r.pending_user ? `<tr class="wait"><td colspan="6"><b>New phone for ${esc(r.name)}</b> asked for this role ${ago(r.pending_at)}: ${esc(r.pending_device || 'unknown phone')}${appName(r.pending_app) ? ' · ' + appName(r.pending_app) : ''}${r.pending_version ? ' ' + esc(r.pending_version) : ''}. Now on: ${esc(r.device || 'unknown phone')}${appName(r.app) ? ' · ' + appName(r.app) : ''}.<span class="s">Allow only if ${esc(r.name)} says they changed phones or reinstalled. The old phone loses the role at once.</span><span class="act"><button class="sm go" type="button" data-move="${esc(r.user_id)}" data-name="${esc(r.name)}">Allow on new phone</button> <button class="sm" type="button" data-ignore="${esc(r.user_id)}">Ignore</button></span></td></tr>` : '';
+  const appName = (a, d) => /^in\.ramyaventures\.crony\./.test(a || '') || (a && isIphone({ device: d })) ? 'iPhone app' : a === 'in.ramyaventures.crony' ? 'Play app' : a === 'in.bharadia.attendance_planner' ? 'site app' : '';
+  const pendingRow = (r) => r.pending_user ? `<tr class="wait"><td colspan="6"><b>New phone for ${esc(r.name)}</b> asked for this role ${ago(r.pending_at)}: ${esc(r.pending_device || 'unknown phone')}${appName(r.pending_app, r.pending_device) ? ' · ' + appName(r.pending_app, r.pending_device) : ''}${r.pending_version ? ' ' + esc(r.pending_version) : ''}. Now on: ${esc(r.device || 'unknown phone')}${appName(r.app, r.device) ? ' · ' + appName(r.app, r.device) : ''}.<span class="s">Allow only if ${esc(r.name)} says they changed phones or reinstalled. The old phone loses the role at once.</span><span class="act"><button class="sm go" type="button" data-move="${esc(r.user_id)}" data-name="${esc(r.name)}">Allow on new phone</button> <button class="sm" type="button" data-ignore="${esc(r.user_id)}">Ignore</button></span></td></tr>` : '';
   $('rlList').innerHTML = table(['Person', 'Role', 'Posts to', 'App', 'Posts', ''], roles.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.roll ? `<span class="s">${esc(r.roll)}</span>` : ''}</td><td><span class="tag">${esc(j.kinds[r.role] || r.role)}</span></td><td>${esc(r.batch || 'everyone')}</td><td>${vcmp(r.app_version, '0.8.20') < 0 && r.app_version ? `<span class="tag r">${esc(r.app_version)}</span><span class="s bad">needs 0.8.20 to post</span>` : esc(r.app_version || '')}${r.last_seen ? `<span class="s${Date.now() - new Date(r.last_seen) > 7 * 864e5 ? ' bad' : ''}">seen ${ago(r.last_seen)}</span>` : ''}</td><td>${r.posts}</td><td class="act"><button class="sm" type="button" data-unrole="${esc(r.user_id)}" data-name="${esc(r.name)}">Remove</button></td></tr>${pendingRow(r)}`).join(''), 'Nobody yet.');
   const act = async (b, action, msg) => {
     b.disabled = true;
