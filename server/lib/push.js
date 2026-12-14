@@ -27,8 +27,15 @@ async function signRS256(text, pem) {
   return Buffer.from(sig).toString('base64url');
 }
 
-async function accessToken(acc) {
-  if (cached && cached.until > Date.now() + 60e3) return cached.token;
+let pending = null; // a token request already on its way
+
+function accessToken(acc) {
+  if (cached && cached.until > Date.now() + 60e3) return Promise.resolve(cached.token);
+  if (!pending) pending = newToken(acc).finally(() => { pending = null; });
+  return pending;
+}
+
+async function newToken(acc) {
   const now = Math.floor(Date.now() / 1000);
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
@@ -94,10 +101,16 @@ async function push(topic, { show, data }) {
 async function pushNotice(n) {
   const message = { show: { title: n.title, body: n.body }, data: { type: 'notice', id: Number(n.id) } };
   const topics = n.users && n.users.length ? n.users.map((u) => `user-${u}`) : [topicFor(n.batch)];
+  return pushAll(topics, message);
+}
+
+/** Pushes [message] to every topic, ten at a time. Returns the first failure, or {ok: true}. */
+async function pushAll(topics, message) {
   let out = { ok: true };
-  for (const t of topics) {
-    const r = await push(t, message);
-    if (!r.ok && out.ok) out = r;
+  for (let i = 0; i < topics.length; i += 10) {
+    const rs = await Promise.all(topics.slice(i, i + 10).map((t) => push(t, message)));
+    const bad = rs.find((r) => !r.ok);
+    if (bad && out.ok) out = bad;
   }
   return out;
 }
@@ -126,7 +139,7 @@ async function sendDue(sql) {
  */
 async function pushTakeBack(n) {
   const topics = n.users && n.users.length ? n.users.map((u) => `user-${u}`) : [topicFor(n.batch)];
-  for (const t of topics) await push(t, { data: { type: 'notice' } });
+  await pushAll(topics, { data: { type: 'notice' } });
 }
 
 module.exports = { push, topicFor, sendDue, pushNotice, pushTakeBack };

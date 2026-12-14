@@ -8,7 +8,9 @@
 //   POST   /api/notices {title, body, batch, send_at, users}
 //                                            admin: send one now, or at send_at
 //                                            ('' batch = everyone; users = install
-//                                            ids of the only phones it is for)
+//                                            ids of the only phones it is for,
+//                                            at most 1000: chosen people, or
+//                                            everyone on an older version)
 //   DELETE /api/notices?id=12                admin: take one back
 //
 // A CR, mess or hostel secretary (header X-Role, see api/roles.js) may also
@@ -79,7 +81,7 @@ module.exports = async (req, res) => {
     }
     if (batch && !BATCH.test(batch)) return res.status(400).json({ error: 'bad batch' });
     const users = Array.isArray(b.users) ? [...new Set(b.users.map(String))] : [];
-    if (users.length > 50 || users.some((u) => !USER.test(u))) return res.status(400).json({ error: 'bad users' });
+    if (users.length > 1000 || users.some((u) => !USER.test(u))) return res.status(400).json({ error: 'bad users' });
     if (users.length && batch) return res.status(400).json({ error: 'Choose people or a batch, not both.' });
     let at = null;
     if (b.send_at) {
