@@ -17,6 +17,7 @@ import 'site.dart';
 import 'theme.dart';
 import 'ui_common.dart';
 import 'week_summary.dart';
+import 'play_update.dart';
 import 'update.dart';
 import 'motion.dart';
 import 'glass.dart';
@@ -136,11 +137,21 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ? 'Version $appVersion'
                 : 'Version ${update.version} is ready',
             action: playStore
-                ? null
+                ? (playUpdates ? 'Check' : null)
                 : update == null
                     ? 'Check'
                     : 'Update',
             onAction: () async {
+              if (playUpdates) {
+                if (await playUpdateInfo() == null) {
+                  if (context.mounted) say('You have the newest version');
+                  return;
+                }
+                final ready = await offerPlayUpdate(store.prefs, force: true);
+                if (!ready || !context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(readySnack);
+                return;
+              }
               if (update != null) {
                 return runUpdate(context, store.prefs, update);
               }
