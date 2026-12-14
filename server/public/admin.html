@@ -257,7 +257,12 @@
       <div class="head"><h1>Notifications</h1><p>Pushed to phones at once (app version 1.5 or newer); older versions get it at their next check.</p></div>
       <div class="grid2 wide2">
         <form class="card stack" id="ntForm" style="gap:16px; align-content:start">
-          <label class="f">Send to<div class="seg" id="ntTo"><button type="button" data-to="all" class="on">Everyone</button><button type="button" data-to="batch" id="ntToBatch">This batch</button><button type="button" data-to="people">Chosen people</button></div></label>
+          <label class="f">Send to<div class="seg" id="ntTo"><button type="button" data-to="all" class="on">Everyone</button><button type="button" data-to="batch" id="ntToBatch">This batch</button><button type="button" data-to="people">Chosen people</button><button type="button" data-to="old">Older versions</button><button type="button" data-to="nologin">Not signed in</button></div></label>
+          <div class="picker" id="ntNoLogin" hidden><span class="dim" style="font-size:13px" id="ntNoLoginWho"></span></div>
+          <div class="picker" id="ntOld" hidden>
+            <label class="f">Phones older than<select id="ntOldVer"></select></label>
+            <span class="dim" style="font-size:13px" id="ntOldWho"></span>
+          </div>
           <div class="picker" id="ntPeople" hidden>
             <input id="ntFind" type="search" placeholder="Find a name or roll number">
             <div class="list" id="ntUsers"></div>
@@ -500,7 +505,10 @@ const srOf = (id) => {
   }
   return srMap.get(id) || '';
 };
-const appName = (a) => a === 'in.ramyaventures.crony' ? 'Play Store' : a === 'in.bharadia.attendance_planner' ? 'Website' : esc(a);
+// Which copy of Crony a phone runs. The iPhone build reports the same
+// bundle id as the Play app (or one starting with it), so the phone decides.
+const isIphone = (u) => /\b(iOS|iPhone|iPad)\b/i.test(u.device || '');
+const appName = (u) => isIphone(u) ? 'iPhone app' : u.app === 'in.ramyaventures.crony' ? 'Play Store' : u.app === 'in.bharadia.attendance_planner' ? 'Website' : esc(u.app);
 function drawPeople() {
   const q = $('search').value.toLowerCase();
   const users = data.users.filter((u) => (pf === 'all' || (pf === 'attention' ? troubled(u) : isOld(u)))
@@ -509,7 +517,7 @@ function drawPeople() {
   document.querySelectorAll('#pFilter button').forEach((b) => b.classList.toggle('on', b.dataset.f === pf));
   $('pTable').innerHTML = table(['#', 'Name', 'Roll', 'Version', 'Phone', 'Last seen', 'State'], users.map((u) => `<tr class="pick" data-id="${esc(u.id)}" tabindex="0">
     <td class="num dim">${srOf(u.id)}</td><td>${esc(u.name) || '<span class="dim">Not signed in yet</span>'}</td><td>${esc(u.roll)}</td>
-    <td>${isOld(u) ? `<span class="tag w">${esc(u.app_version)}</span>` : esc(u.app_version)}${u.app ? `<span class="s">${appName(u.app)}</span>` : ''}</td><td>${esc(u.device)}</td><td>${ago(u.last_seen)}</td>
+    <td>${isOld(u) ? `<span class="tag w">${esc(u.app_version)}</span>` : esc(u.app_version)}${u.app ? `<span class="s">${appName(u)}</span>` : ''}</td><td>${esc(u.device)}</td><td>${ago(u.last_seen)}</td>
     <td>${u.health ? `<span class="tag r">Reminders blocked</span><span class="s">${esc(u.health)}</span>` : ''}${u.last_error ? `<span class="tag r">Error</span><span class="s">${esc(u.last_error)}</span>` : ''}${troubled(u) ? '' : '<span class="dim">Fine</span>'}</td></tr>`).join(''),
     pf === 'all' && !q ? 'No students yet' : 'Nobody matches');
   (pf === 'old' ? updateDraw : remindDraw)('pRemind', data.users);
@@ -631,7 +639,7 @@ async function openUser(id) {
   try { d = await get('?user=' + encodeURIComponent(id)); } catch (e) { if (e.message !== 'locked') $('uName').textContent = e.message; return; }
   const u = d.user;
   $('uName').textContent = u.name || 'Unknown student'; $('uRoll').textContent = u.roll || '';
-  $('uCard').innerHTML = `<dl>${[['Sr. no.', '#' + (srOf(u.id) || '?')], ['Support ID', u.id], ['Batch', u.batch], ['App version', u.app_version + (u.app ? ' (' + appName(u.app) + ')' : '')], ['Phone', u.device], ['First seen', when(u.first_seen)], ['Last seen', when(u.last_seen) + ' (' + ago(u.last_seen) + ')'], ['Reminders', u.health ? 'Blocked: ' + u.health : 'Can reach the student'], ['Last error', u.last_error || 'None']]
+  $('uCard').innerHTML = `<dl>${[['Sr. no.', '#' + (srOf(u.id) || '?')], ['Support ID', u.id], ['Batch', u.batch], ['App version', u.app_version + (u.app ? ' (' + appName(u) + ')' : '')], ['Phone', u.device], ['First seen', when(u.first_seen)], ['Last seen', when(u.last_seen) + ' (' + ago(u.last_seen) + ')'], ['Reminders', u.health ? 'Blocked: ' + u.health : 'Can reach the student'], ['Last error', u.last_error || 'None']]
     .map(([l, v]) => `<dt>${l}</dt><dd${(l === 'Reminders' && u.health) || (l === 'Last error' && u.last_error) ? ' class="bad"' : ''}>${esc(v)}</dd>`).join('')}</dl>`;
   const me = [{ ...u, name: u.name || '' }];
   remindDraw('uRemind', me); if (!$('uRemind').innerHTML) updateDraw('uRemind', me);
@@ -959,16 +967,52 @@ function exDraw() {
 // ---- notifications to the phones
 let ntTo = 'all', ntLater = false, ntTab = 'all';
 const ntPicked = new Set();
-const nameOf = (id) => { const u = data && data.users.find((x) => x.id === id); return u ? (u.name || id) + (u.roll ? ' (' + u.roll + ')' : '') : id; };
+const nameOf = (id) => { const u = data && data.users.find((x) => x.id === id); return u ? (u.name || (u.device ? 'not signed in: ' + u.device : id)) + (u.roll ? ' (' + u.roll + ')' : '') : id; };
 const ntSay = (text, c) => { $('ntMsg').className = c || ''; $('ntMsg').textContent = text || ''; };
+// "Older versions": everyone whose phone runs a version below the one
+// picked. Personal notifications need 0.8.10 or newer, so phones older than
+// that are only listed, to message directly.
+const ntOldList = () => { const v = $('ntOldVer').value; return v ? data.users.filter((u) => u.app_version && vcmp(u.app_version, v) < 0) : []; };
+const ntOldCan = () => ntOldList().filter((u) => vcmp(u.app_version, '0.8.10') >= 0);
+const few = (ids, k = 8) => ids.length > k ? ids.slice(0, k).map(nameOf).join(', ') + ` and ${ids.length - k} more` : ids.map(nameOf).join(', ');
+function ntOldDraw() {
+  const was = $('ntOldVer').value;
+  const vs = [...new Set((data.versions || []).map((v) => v.label).filter(Boolean))].sort(vcmp).reverse();
+  $('ntOldVer').innerHTML = vs.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  $('ntOldVer').value = vs.includes(was) ? was : vs[0] || '';
+}
+function ntOldWho() {
+  const all = ntOldList(), can = ntOldCan(), cannot = all.filter((u) => !can.includes(u));
+  $('ntOldWho').innerHTML = !$('ntOldVer').value ? 'No versions known yet.'
+    : !all.length ? 'Nobody is on an older version.'
+    : (can.length ? `${can.length} ${can.length === 1 ? 'phone' : 'phones'}: ${esc(few(can.map((u) => u.id)))}` : 'None of them can get a notification.')
+      + (can.length < 2 ? '' : `<br>Versions: ${esc(Object.entries(can.reduce((m, u) => ({ ...m, [u.app_version]: (m[u.app_version] || 0) + 1 }), {})).sort((a, b) => vcmp(b[0], a[0])).map(([v, n]) => `${v} (${n})`).join(', '))}`)
+      + (cannot.length ? `<br>Too old for a personal notification (below 0.8.10), message directly: ${esc(cannot.map((u) => (u.name || u.id.slice(0, 6)) + ' ' + u.app_version).join(', '))}` : '')
+      + (ntLater ? '<br>The list is fixed now; someone who updates before the time still gets it.' : '');
+}
+// "Not signed in": phones that installed Crony but never signed in (no
+// roll number). They already listen to their own topic.
+const ntNoLoginList = () => data.users.filter((u) => !u.roll && !u.name);
+const ntNoLoginCan = () => ntNoLoginList().filter((u) => vcmp(u.app_version, '0.8.10') >= 0);
+const phoneOf = (u) => `${esc(u.device || 'unknown phone')} (${esc(u.app_version || '?')}, ${appName(u) || 'app unknown'}, last seen ${ago(u.last_seen)})`;
+function ntNoLoginWho() {
+  const can = ntNoLoginCan(), cannot = ntNoLoginList().filter((u) => !can.includes(u));
+  $('ntNoLoginWho').innerHTML = !can.length && !cannot.length ? 'Every phone has signed in.'
+    : (can.length ? `${can.length} ${can.length === 1 ? 'phone' : 'phones'} with Crony but nobody signed in:<br>${can.map(phoneOf).join('<br>')}` : 'None of them can get a notification.')
+      + (cannot.length ? `<br>Too old for a personal notification: ${cannot.map(phoneOf).join(', ')}` : '')
+      + '<br>A phone that uninstalled Crony gets nothing.';
+}
 function ntLabel() {
   $('ntToBatch').textContent = OKB.test(batch()) ? batch() : 'This batch';
-  const n = ntPicked.size, to = ntTo === 'people' ? (n ? n + (n === 1 ? ' person' : ' people') : 'chosen people') : ntTo === 'batch' ? (OKB.test(batch()) ? batch() : 'the batch') : 'everyone';
+  const n = ntPicked.size, o = ntTo === 'old' ? ntOldCan().length : 0, nl = ntTo === 'nologin' ? ntNoLoginCan().length : 0;
+  const to = ntTo === 'people' ? (n ? n + (n === 1 ? ' person' : ' people') : 'chosen people') : ntTo === 'old' ? `${o} on older versions` : ntTo === 'nologin' ? `${nl} not signed in` : ntTo === 'batch' ? (OKB.test(batch()) ? batch() : 'the batch') : 'everyone';
   $('ntSend').textContent = (ntLater ? 'Schedule for ' : 'Send to ') + to;
   $('ntPicked').textContent = n ? `${n} picked: ${[...ntPicked].map(nameOf).join(', ')}` : 'Nobody picked. Needs app version 0.8.8 or newer on their phone.';
   document.querySelectorAll('#ntTo button').forEach((b) => b.classList.toggle('on', b.dataset.to === ntTo));
   document.querySelectorAll('#ntWhenSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.w === 'later') === ntLater));
-  $('ntPeople').hidden = ntTo !== 'people'; $('ntLater').hidden = !ntLater;
+  $('ntPeople').hidden = ntTo !== 'people'; $('ntOld').hidden = ntTo !== 'old'; $('ntNoLogin').hidden = ntTo !== 'nologin'; $('ntLater').hidden = !ntLater;
+  if (ntTo === 'old') ntOldWho();
+  if (ntTo === 'nologin') ntNoLoginWho();
 }
 function ntPeopleDraw() {
   const q = $('ntFind').value.toLowerCase();
@@ -977,7 +1021,7 @@ function ntPeopleDraw() {
   $('ntUsers').querySelectorAll('input').forEach((c) => c.onchange = () => { c.checked ? ntPicked.add(c.value) : ntPicked.delete(c.value); ntLabel(); });
 }
 function ntDraw() {
-  ntPeopleDraw(); ntLabel();
+  ntPeopleDraw(); ntOldDraw(); ntLabel();
   const later = (n) => new Date(n.send_at) > new Date();
   const scheduled = data.notices.filter(later).length;
   $('nNotify').textContent = scheduled ? scheduled : ''; $('nNotify').className = scheduled ? 'hot' : '';
@@ -985,7 +1029,7 @@ function ntDraw() {
   const rows = data.notices.filter((n) => ntTab === 'all' || (ntTab === 'later' ? later(n) : n.by_user));
   $('ntList').innerHTML = table(['When', 'Message', 'Reached', ''], rows.map((n) => { const l = later(n); return `<tr>
     <td style="white-space:nowrap">${when(n.send_at)}${l ? '<span class="s"><span class="tag">Scheduled</span></span>' : ''}</td>
-    <td><b>${esc(n.title)}</b>${n.body ? `<span class="s">${esc(n.body)}</span>` : ''}<span class="s">To ${n.users && n.users.length ? n.users.map((id) => esc(nameOf(id))).join(', ') : esc(n.batch || 'everyone')}${n.by_user ? ', from ' + esc(n.sent_by) : ''}</span></td>
+    <td><b>${esc(n.title)}</b>${n.body ? `<span class="s">${esc(n.body)}</span>` : ''}<span class="s">To ${n.users && n.users.length ? esc(few(n.users)) : esc(n.batch || 'everyone')}${n.by_user ? ', from ' + esc(n.sent_by) : ''}</span></td>
     <td style="white-space:nowrap">${l ? '<span class="dim">After it goes</span>' : `${n.received} of ${n.audience}<div class="meter" style="margin-left:0"><i style="width:${n.audience ? Math.min(100, n.received / n.audience * 100) : 0}%"></i></div>`}</td>
     <td class="act"><button class="sm" data-del="${n.id}" ${l ? 'data-later="1"' : ''} type="button">${l ? 'Cancel' : 'Take back'}</button></td></tr>`; }).join(''), ntTab === 'all' ? 'Nothing sent yet' : 'None here')
     + (rows.length ? '<p class="note">"Reached" counts phones that reported showing the message; a phone reports a few minutes after it shows it. Phones with diagnostics switched off are not counted.</p>' : '');
@@ -1005,14 +1049,19 @@ $('ntTo').onclick = (e) => { const b = e.target.closest('button'); if (b) { ntTo
 $('ntWhenSeg').onclick = (e) => { const b = e.target.closest('button'); if (b) { ntLater = b.dataset.w === 'later'; ntLabel(); } };
 $('ntTabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { ntTab = b.dataset.t; ntDraw(); } };
 $('ntFind').oninput = ntPeopleDraw;
+$('ntOldVer').onchange = ntLabel;
 $('ntForm').onsubmit = (e) => e.preventDefault();
 $('ntSend').onclick = async () => {
   const title = $('ntTitle').value.trim();
   if (!title) { ntSay('Write a title first.', 'bad'); $('ntTitle').focus(); return; }
   const b = ntTo === 'batch' ? batch() : '';
   if (ntTo === 'batch' && !OKB.test(b)) return ntSay('Set the batch at the top left first.', 'bad');
-  const users = ntTo === 'people' ? [...ntPicked] : [];
+  const users = ntTo === 'people' ? [...ntPicked] : ntTo === 'old' ? ntOldCan().map((u) => u.id) : ntTo === 'nologin' ? ntNoLoginCan().map((u) => u.id) : [];
   if (ntTo === 'people' && !users.length) return ntSay('Pick at least one person.', 'bad');
+  if (ntTo === 'old' && !users.length) return ntSay('Nobody on an older version can get it.', 'bad');
+  if (ntTo === 'nologin' && !users.length) return ntSay('No phone without a sign-in can get it.', 'bad');
+  if (ntTo === 'nologin' && !confirm(`Send "${title}" to the ${users.length} ${users.length === 1 ? 'phone' : 'phones'} where nobody has signed in?`)) return;
+  if (ntTo === 'old' && !confirm(`Send "${title}" to the ${users.length} ${users.length === 1 ? 'phone' : 'phones'} older than ${$('ntOldVer').value}?`)) return;
   const later = ntLater && $('ntWhen').value ? new Date($('ntWhen').value) : null;
   if (ntLater && !later) return ntSay('Choose the time to send it.', 'bad');
   if (later && later < new Date()) return ntSay('That time has already passed.', 'bad');
@@ -1040,8 +1089,8 @@ async function rlDraw() {
   roles = j.roles || [];
   const waiting = roles.filter((r) => r.pending_user).length;
   $('nRoles').textContent = waiting ? `${roles.length} · ${waiting} new phone` : (roles.length || '');
-  const appName = (a) => a === 'in.ramyaventures.crony' ? 'Play app' : /^in\.ramyaventures\.crony\./.test(a || '') ? 'iPhone app' : a === 'in.bharadia.attendance_planner' ? 'site app' : '';
-  const pendingRow = (r) => r.pending_user ? `<tr class="wait"><td colspan="6"><b>New phone for ${esc(r.name)}</b> asked for this role ${ago(r.pending_at)}: ${esc(r.pending_device || 'unknown phone')}${appName(r.pending_app) ? ' · ' + appName(r.pending_app) : ''}${r.pending_version ? ' ' + esc(r.pending_version) : ''}. Now on: ${esc(r.device || 'unknown phone')}${appName(r.app) ? ' · ' + appName(r.app) : ''}.<span class="s">Allow only if ${esc(r.name)} says they changed phones or reinstalled. The old phone loses the role at once.</span><span class="act"><button class="sm go" type="button" data-move="${esc(r.user_id)}" data-name="${esc(r.name)}">Allow on new phone</button> <button class="sm" type="button" data-ignore="${esc(r.user_id)}">Ignore</button></span></td></tr>` : '';
+  const appName = (a, d) => /^in\.ramyaventures\.crony\./.test(a || '') || (a && isIphone({ device: d })) ? 'iPhone app' : a === 'in.ramyaventures.crony' ? 'Play app' : a === 'in.bharadia.attendance_planner' ? 'site app' : '';
+  const pendingRow = (r) => r.pending_user ? `<tr class="wait"><td colspan="6"><b>New phone for ${esc(r.name)}</b> asked for this role ${ago(r.pending_at)}: ${esc(r.pending_device || 'unknown phone')}${appName(r.pending_app, r.pending_device) ? ' · ' + appName(r.pending_app, r.pending_device) : ''}${r.pending_version ? ' ' + esc(r.pending_version) : ''}. Now on: ${esc(r.device || 'unknown phone')}${appName(r.app, r.device) ? ' · ' + appName(r.app, r.device) : ''}.<span class="s">Allow only if ${esc(r.name)} says they changed phones or reinstalled. The old phone loses the role at once.</span><span class="act"><button class="sm go" type="button" data-move="${esc(r.user_id)}" data-name="${esc(r.name)}">Allow on new phone</button> <button class="sm" type="button" data-ignore="${esc(r.user_id)}">Ignore</button></span></td></tr>` : '';
   $('rlList').innerHTML = table(['Person', 'Role', 'Posts to', 'App', 'Posts', ''], roles.map((r) => `<tr><td><b>${esc(r.name)}</b>${r.roll ? `<span class="s">${esc(r.roll)}</span>` : ''}</td><td><span class="tag">${esc(j.kinds[r.role] || r.role)}</span></td><td>${esc(r.batch || 'everyone')}</td><td>${vcmp(r.app_version, '0.8.20') < 0 && r.app_version ? `<span class="tag r">${esc(r.app_version)}</span><span class="s bad">needs 0.8.20 to post</span>` : esc(r.app_version || '')}${r.last_seen ? `<span class="s${Date.now() - new Date(r.last_seen) > 7 * 864e5 ? ' bad' : ''}">seen ${ago(r.last_seen)}</span>` : ''}</td><td>${r.posts}</td><td class="act"><button class="sm" type="button" data-unrole="${esc(r.user_id)}" data-name="${esc(r.name)}">Remove</button></td></tr>${pendingRow(r)}`).join(''), 'Nobody yet.');
   const act = async (b, action, msg) => {
     b.disabled = true;
